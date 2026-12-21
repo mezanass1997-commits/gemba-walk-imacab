@@ -48,7 +48,7 @@ export default function MachineDetail() {
       <FilterBar filters={filters} onChange={setFilters} {...data} shifts={shifts} hide={['machineId', 'zoneId']} />
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 mb-3">
         <Kpi label="Total écarts" value={s.totalDeviations} tone="amber" />
-        <Kpi label="Ouverts" value={s.openDeviations} tone="amber" />
+        <Kpi label="En cours" value={s.openDeviations} tone="amber" />
         <Kpi label="Critiques" value={s.criticalDeviations} tone="red" />
         <Kpi label="Inspections" value={s.inspectionsCount} tone="blue" sub={`${s.compliantInspections} conforme(s)`} />
         <Kpi label="Part du total" value={fmtPct(share)} sub="des écarts de la période" />

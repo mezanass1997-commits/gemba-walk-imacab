@@ -65,7 +65,7 @@ export default function FilterBar({ filters: f, onChange, machines, zones, opera
           {show('severity') && <select className={sel} value={f.severity} onChange={(e) => set({ severity: e.target.value as Filters['severity'] })} aria-label="Sévérité">
             <option value="">Toutes sévérités</option>{SEVERITIES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select>}
           {show('status') && <select className={sel} value={f.status} onChange={(e) => set({ status: e.target.value as Filters['status'] })} aria-label="Statut">
-            <option value="">Tous statuts</option><option value="non_resolu">Non résolus</option>{STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select>}
+            <option value="">Tous statuts</option>{STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select>}
           <button className="btn-secondary !min-h-[46px] col-span-2 md:col-span-1" onClick={() => onChange({ ...EMPTY_FILTERS, period: f.period === 'custom' ? 'today' : f.period, month: f.month, ...Object.fromEntries(hide.map((k) => [k, f[k]])) })}>
             <RotateCcw size={16} />Réinitialiser
           </button>

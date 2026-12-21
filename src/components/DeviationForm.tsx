@@ -23,7 +23,7 @@ export default function DeviationForm({ open, onClose, inspection, categories, e
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [severity, setSeverity] = useState<Severity>('50');
-  const [status, setStatus] = useState<DevStatus>('ouvert');
+  const [status, setStatus] = useState<DevStatus>('en_cours');
   const [correctiveAction, setCorrective] = useState('');
   const [responsible, setResponsible] = useState('');
   const [resolutionDate, setResolutionDate] = useState('');
@@ -38,7 +38,7 @@ export default function DeviationForm({ open, onClose, inspection, categories, e
 
   const reset = (keepCategory = false) => {
     if (!keepCategory) setCategoryId('');
-    setTitle(''); setDescription(''); setSeverity('50'); setStatus('ouvert'); setCorrective(''); setResponsible('');
+    setTitle(''); setDescription(''); setSeverity('50'); setStatus('en_cours'); setCorrective(''); setResponsible('');
     setResolutionDate(''); setTime(nowTime()); setPhoto(null); setPhotoChanged(false); setAfterPhoto(null); setAfterChanged(false); setMore(false); setErr('');
   };
 
@@ -149,7 +149,7 @@ export default function DeviationForm({ open, onClose, inspection, categories, e
             <Field label="Action corrective"><textarea className="input min-h-[70px]" value={correctiveAction} onChange={(e) => setCorrective(e.target.value)} data-testid="dev-action" /></Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Responsable"><input className="input" value={responsible} onChange={(e) => setResponsible(e.target.value)} /></Field>
-              <Field label="Date de résolution"><input type="date" className="input" value={resolutionDate} onChange={(e) => setResolutionDate(e.target.value)} /></Field>
+              <Field label="Soldé le"><input type="date" className="input" value={resolutionDate} onChange={(e) => setResolutionDate(e.target.value)} /></Field>
             </div>
             <Field label="Heure du constat"><input type="time" className="input" value={time} onChange={(e) => setTime(e.target.value)} /></Field>
           </div>

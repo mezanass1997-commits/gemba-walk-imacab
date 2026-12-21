@@ -94,6 +94,9 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   ok('Opérateur pré-sélectionné depuis l’affectation', await vis(page.getByText('Sélectionné : Ali Benali')));
   ok('Opérateurs de la machine en boutons', await vis(page.getByTestId('sheet-operator-buttons').getByRole('button', { name: /Ali Benali/ })));
   await page.getByTestId('add-deviation').click();
+  await page.getByTestId('dev-status').waitFor();
+  const stOpts = await page.getByTestId('dev-status').getByRole('button').allTextContents();
+  ok('Statut : seulement « En cours » et « Soldé », « En cours » par défaut', JSON.stringify(stOpts) === JSON.stringify(['En cours', 'Soldé']) && (await page.getByTestId('dev-status').getByRole('button', { name: 'En cours' }).getAttribute('class')).includes('shadow'), stOpts.join(','));
   await page.getByTestId('dev-categories').getByRole('button', { name: '5S' }).click();
   await page.getByTestId('dev-templates').getByRole('button', { name: 'Sol sale' }).click();
   await page.getByTestId('dev-severity').getByRole('button', { name: '25 %' }).click();
@@ -227,11 +230,11 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await page.waitForTimeout(300);
   await page.getByTestId('deviation-card').first().click();
   ok('Détail : photos Avant / Après côte à côte', await vis(page.getByTestId('dev-before-after')) && await vis(page.getByAltText('Photo état après')) && await vis(page.getByAltText("Photo de l'écart")));
-  ok('Détail : statut Résolu + action', await vis(page.getByText('Réglage filière, diamètre contrôlé 2,5 mm')) && !(await vis(page.getByTestId('dev-resolve'))));
+  ok('Détail : statut Soldé + action', await vis(page.getByText('Réglage filière, diamètre contrôlé 2,5 mm')) && !(await vis(page.getByTestId('dev-resolve'))));
   await shot('10c-avant-apres');
   // Le formulaire de modification affiche la photo état après
   await page.getByTestId('dev-edit').click();
-  ok('Formulaire : champ photo état après (statut Résolu)', await vis(page.getByTestId('dev-after-section')) && await vis(page.getByTestId('dev-after-section').getByAltText('Photo état après')));
+  ok('Formulaire : champ photo état après (statut Soldé)', await vis(page.getByTestId('dev-after-section')) && await vis(page.getByTestId('dev-after-section').getByAltText('Photo état après')));
   await closeModal();
 
   // --- Détail opérateur
@@ -265,7 +268,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   const imgAt = (col) => ecImgs.find((im) => Math.floor(im.range.tl.nativeCol) === col);
   ok('ECARTS : colonne « Image après »', ec.getCell('R1').value === 'Image après');
   ok('ECARTS : photo avant + photo après sur la ligne de l’écart', ecImgs.length === 2 && imgAt(16) && imgAt(17) && Math.floor(imgAt(16).range.tl.nativeRow) === diamRow - 1 && Math.floor(imgAt(17).range.tl.nativeRow) === diamRow - 1, `images=${ecImgs.length}`);
-  ok('ECARTS : écart soldé = Résolu', ec.getRow(diamRow).getCell(13).value === 'Résolu' && !ec.getRow(diamRow).getCell(18).value);
+  ok('ECARTS : écart soldé = Soldé', ec.getRow(diamRow).getCell(13).value === 'Soldé' && !ec.getRow(diamRow).getCell(18).value);
   ok('DASHBOARD : logo IMACAB', wb.getWorksheet('DASHBOARD').getImages().length >= 2);
   ok('ECARTS : date au format date', ec.getCell('B2').value instanceof Date && ec.getCell('B2').numFmt === 'dd/mm/yyyy');
   const st = wb.getWorksheet('STATISTIQUES');
@@ -323,7 +326,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   // Reprise d'une sauvegarde de l'ancienne application (hors ligne) : un écart et sa photo en plus
   const old = JSON.parse(JSON.stringify(bj));
   const src = old.data.deviations.find((d) => d.title.includes('Sol sale'));
-  old.data.deviations.push({ ...src, id: 'old-dev-1', ref: 'EC-ANCIEN-001', title: 'Ancien écart importé', photoId: 'old-photo-1', afterPhotoId: null, createdBy: undefined, createdByName: undefined, updatedAt: new Date().toISOString() });
+  old.data.deviations.push({ ...src, status: 'ouvert', id: 'old-dev-1', ref: 'EC-ANCIEN-001', title: 'Ancien écart importé', photoId: 'old-photo-1', afterPhotoId: null, createdBy: undefined, createdByName: undefined, updatedAt: new Date().toISOString() });
   old.data.photos.push({ id: 'old-photo-1', dataUrl: bj.data.photos[0].dataUrl, createdAt: new Date().toISOString() });
   const oldPath = path.join(OUT, 'ancienne-sauvegarde.json'); fs.writeFileSync(oldPath, JSON.stringify(old));
   await page.getByTestId('backup-file').setInputFiles(oldPath);
@@ -333,6 +336,9 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await page.goto(URL + '#/');
   await page.getByRole('button', { name: "Aujourd'hui" }).click();
   ok('Import de l’ancienne sauvegarde : écart ajouté (4)', (await page.getByTestId('kpi-total').textContent()) === '4');
+  await page.goto(URL + '#/historique'); await page.getByTestId('period-monthpick').click(); await page.getByTestId('hist-search').fill('Ancien écart');
+  ok('Ancien statut « Ouvert » affiché « En cours »', await vis(page.getByTestId('deviation-card').filter({ hasText: 'Ancien écart importé' }).filter({ hasText: 'En cours' })));
+  await page.goto(URL + '#/');
   let TOTAL = 4;
 
   // --- Import de la base Excel (données de test fictives)
@@ -505,7 +511,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await A2.p.waitForSelector('[data-testid=sync-badge][data-pending="0"]', { state: 'attached', timeout: 15000 }).catch(() => undefined);
   ok('Agent 2 : solde accepté par le serveur (pas d’erreur)', !(await vis(A2.p.getByText('refusée'), 1500)));
   await histCount(A1.p, 'Fuite');
-  ok('Agent 1 : voit l’écart soldé par l’agent 2', await A1.p.getByTestId('deviation-card').filter({ hasText: 'Fuite huile EXT-02' }).filter({ hasText: 'Résolu' }).first().waitFor({ timeout: 15000 }).then(() => true).catch(() => false));
+  ok('Agent 1 : voit l’écart soldé par l’agent 2', await A1.p.getByTestId('deviation-card').filter({ hasText: 'Fuite huile EXT-02' }).filter({ hasText: 'Soldé' }).first().waitFor({ timeout: 15000 }).then(() => true).catch(() => false));
   await A1.p.getByTestId('deviation-card').filter({ hasText: 'Fuite huile EXT-02' }).click();
   ok('Agent 1 : photos avant / après (photo après prise par l’agent 2)', await vis(A1.p.getByTestId('dev-before-after'), 15000) && await vis(A1.p.getByAltText('Photo état après'), 15000));
   ok('Agent 1 : « Dernière modification » par l’agent 2', await vis(A1.p.getByText('Agent Deux')));

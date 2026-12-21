@@ -101,11 +101,11 @@ export default function ExportPage() {
         <ol className="list-decimal pl-5 space-y-1">
           <li><b>Couverture</b> – logo IMACAB, période et date du rapport.</li>
           <li><b>Synthèse</b> – indicateurs clés, répartition par catégorie et points clés calculés automatiquement.</li>
-          <li><b>Indicateurs par machine</b> – toutes les machines du périmètre : inspections, écarts, ouverts, critiques, % soldés, part du total.</li>
+          <li><b>Indicateurs par machine</b> – toutes les machines du périmètre : inspections, écarts, en cours, critiques, % soldés, part du total.</li>
           <li><b>Pareto des écarts</b> – par machine, par catégorie et par type d’écart, avec ce qu’il faut traiter en priorité (règle des 80/20).</li>
-          <li><b>Écarts à solder</b> – tableau des écarts ouverts ou en cours, du plus sévère au moins sévère.</li>
+          <li><b>Écarts à solder</b> – tableau des écarts en cours (non soldés), du plus sévère au moins sévère.</li>
           <li><b>Avant / Après</b> – une diapositive par action soldée avec photo état après, à côté de la photo de l’écart.</li>
-          <li><b>Écarts à solder en images</b> – les photos des écarts encore ouverts.</li>
+          <li><b>Écarts à solder en images</b> – les photos des écarts encore en cours.</li>
         </ol>
         <p className="mt-2">Le fichier s’ouvre avec PowerPoint, Google Slides ou WPS Office et peut être modifié avant la réunion.</p>
       </div>
@@ -117,7 +117,7 @@ export default function ExportPage() {
           <li><b>ECARTS</b> – tous les écarts avec la photo de chaque écart (colonne « Image écart »), la photo état après pour les écarts soldés (colonne « Image après ») et une colonne « Mois » pour filtrer par mois.</li>
           <li><b>MACHINES</b> – écarts par machine et par famille, % du total.</li>
           <li><b>OPERATEURS</b> – inspections, écarts par famille, % du total.</li>
-          <li><b>STATISTIQUES</b> – synthèse par catégorie (ouverts, résolus, critiques).</li>
+          <li><b>STATISTIQUES</b> – synthèse par catégorie (en cours, soldés, critiques).</li>
           <li><b>PAR MOIS</b> – résumé mois par mois : inspections, écarts, critiques, sévérité moyenne, catégories.</li>
           <li><b>INSPECTIONS</b> – registre des inspections par machine et poste (avec colonne « Mois »).</li>
         </ol>

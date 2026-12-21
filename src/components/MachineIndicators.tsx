@@ -26,8 +26,8 @@ export function MachineIndicators({ s, machines, filters, zoneName }: { s: Stats
                   <span className="text-xs text-slate-500 shrink-0">{r.zone || 'Sans zone'}</span>
                 </div>
                 <div className="grid grid-cols-4 gap-1 mt-1 text-center">
-                  {[['Écarts', String(r.total), 'font-extrabold'], ['Ouverts', String(r.open), r.open ? 'text-amber-600 font-bold' : 'text-slate-400 font-bold'],
-                    ['Critiques', String(r.critical), r.critical ? 'text-red-600 font-bold' : 'text-slate-400 font-bold'], ['Résolus', solved === null ? '—' : fmtPct(solved, 0), solvedCls(solved) + ' font-semibold']].map(([k, v, c]) => (
+                  {[['Écarts', String(r.total), 'font-extrabold'], ['En cours', String(r.open), r.open ? 'text-amber-600 font-bold' : 'text-slate-400 font-bold'],
+                    ['Critiques', String(r.critical), r.critical ? 'text-red-600 font-bold' : 'text-slate-400 font-bold'], ['Soldés', solved === null ? '—' : fmtPct(solved, 0), solvedCls(solved) + ' font-semibold']].map(([k, v, c]) => (
                     <div key={k} className="rounded-lg bg-slate-50 dark:bg-ink-800 py-1">
                       <div className={cx('tabular-nums text-[15px] leading-tight', c)}>{v}</div>
                       <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">{k}</div>
@@ -50,9 +50,9 @@ export function MachineIndicators({ s, machines, filters, zoneName }: { s: Stats
               <th className="py-2 pl-4 pr-2 font-semibold">Machine</th>
               <th className="py-2 px-2 font-semibold text-right">Inspections</th>
               <th className="py-2 px-2 font-semibold text-right">Écarts</th>
-              <th className="py-2 px-2 font-semibold text-right">Ouverts</th>
+              <th className="py-2 px-2 font-semibold text-right">En cours</th>
               <th className="py-2 px-2 font-semibold text-right">Critiques</th>
-              <th className="py-2 px-2 font-semibold text-right">Résolus</th>
+              <th className="py-2 px-2 font-semibold text-right">Soldés</th>
               <th className="py-2 pl-2 pr-4 font-semibold text-right">Part</th>
             </tr>
           </thead>

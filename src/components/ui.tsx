@@ -119,7 +119,7 @@ export const sevClass: Record<Severity, string> = {
   '100': 'bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-300'
 };
 export const statusClass: Record<DevStatus, string> = {
-  ouvert: 'bg-red-50 text-red-700 ring-1 ring-red-200 dark:bg-transparent dark:text-red-300 dark:ring-red-500/40',
+  ouvert: 'bg-amber-50 text-amber-700 ring-1 ring-amber-200 dark:bg-transparent dark:text-amber-300 dark:ring-amber-500/40',
   en_cours: 'bg-amber-50 text-amber-700 ring-1 ring-amber-200 dark:bg-transparent dark:text-amber-300 dark:ring-amber-500/40',
   resolu: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 dark:bg-transparent dark:text-emerald-300 dark:ring-emerald-500/40'
 };

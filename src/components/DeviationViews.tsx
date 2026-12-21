@@ -65,7 +65,7 @@ export function DeviationDetail({ d, categories, onClose }: { d: Deviation | nul
       <Modal open={!!d && !edit && !solder} onClose={onClose} title={<>{d?.title}<div className="text-xs font-mono font-medium text-slate-500">{d?.ref}</div></>}
         footer={<>
           {d && canEditRecord(d) && <button className="btn-secondary !px-3" onClick={remove} aria-label="Supprimer" data-testid="dev-delete"><Trash2 size={18} className="text-red-600" /></button>}
-          {d?.status !== 'resolu' && <button className="btn-success flex-1" onClick={() => setSolder(true)} data-testid="dev-resolve"><CheckCircle2 size={18} />Résolu</button>}
+          {d?.status !== 'resolu' && <button className="btn-success flex-1" onClick={() => setSolder(true)} data-testid="dev-resolve"><CheckCircle2 size={18} />Solder</button>}
           {d && canEditRecord(d) && <button className="btn-primary flex-1" onClick={async () => d && setEdit({ insp: await inspectionFor(d), dev: d })} data-testid="dev-edit"><Pencil size={18} />Modifier</button>}
         </>}>
         {d && <div>
@@ -96,7 +96,7 @@ export function DeviationDetail({ d, categories, onClose }: { d: Deviation | nul
           {row('Opérateur', d.operatorName || '—')}
           {row('Action corrective', d.correctiveAction)}
           {row('Responsable', d.responsible)}
-          {row('Date de résolution', frDate(d.resolutionDate))}
+          {row('Soldé le', frDate(d.resolutionDate))}
           {row('Saisi par', d.createdByName)}
           {d.updatedByName && d.updatedBy !== d.createdBy && row('Dernière modification', d.updatedByName)}
         </div>}
@@ -107,7 +107,7 @@ export function DeviationDetail({ d, categories, onClose }: { d: Deviation | nul
   );
 }
 
-/** Solder un écart : photo « état après » + action corrective, puis statut Résolu */
+/** Solder un écart : photo « état après » + action corrective, puis statut Soldé */
 function SolderModal({ open, d, onCancel, onDone }: { open: boolean; d: Deviation; onCancel: () => void; onDone: () => void }) {
   const toast = useToast();
   const [after, setAfter] = useState<string | null>(null);
@@ -125,7 +125,7 @@ function SolderModal({ open, d, onCancel, onDone }: { open: boolean; d: Deviatio
     setBusy(true);
     try {
       await resolveDeviation(d.id, { correctiveAction: action, afterPhotoDataUrl: changed ? after : undefined });
-      toast(already ? 'Photo état après enregistrée' : after ? 'Écart soldé avec photo état après' : 'Écart marqué résolu');
+      toast(already ? 'Photo état après enregistrée' : after ? 'Écart soldé avec photo état après' : 'Écart soldé');
       onDone();
     } catch (e) { toast((e as Error).message || 'Erreur lors de l’enregistrement', 'error'); setBusy(false); }
   }
@@ -134,7 +134,7 @@ function SolderModal({ open, d, onCancel, onDone }: { open: boolean; d: Deviatio
     <Modal open={open} onClose={onCancel} title={<>{already ? 'Photo état après' : 'Solder l’écart'}<div className="text-sm font-medium text-slate-500">{d.title} · {d.machineName}</div></>}
       footer={<>
         <button className="btn-secondary flex-1" disabled={busy} onClick={onCancel}>Annuler</button>
-        <button className="btn-success flex-1" disabled={busy} onClick={confirm} data-testid="resolve-confirm"><CheckCircle2 size={18} />{already ? 'Enregistrer' : 'Valider : Résolu'}</button>
+        <button className="btn-success flex-1" disabled={busy} onClick={confirm} data-testid="resolve-confirm"><CheckCircle2 size={18} />{already ? 'Enregistrer' : 'Valider : Soldé'}</button>
       </>}>
       <div className="space-y-4">
         <div>

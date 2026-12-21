@@ -43,7 +43,7 @@ export default function OperateurDetail() {
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 mb-3">
         <Kpi label="Inspections" value={s.inspectionsCount} tone="blue" sub={`${s.compliantInspections} conforme(s)`} />
         <Kpi label="Total écarts" value={s.totalDeviations} tone="amber" />
-        <Kpi label="Ouverts" value={s.openDeviations} tone="amber" />
+        <Kpi label="En cours" value={s.openDeviations} tone="amber" />
         <Kpi label="Critiques" value={s.criticalDeviations} tone="red" />
         <Kpi label="Part du total" value={<span data-testid="op-share">{fmtPct(share)}</span>} sub="des écarts enregistrés" />
       </div>

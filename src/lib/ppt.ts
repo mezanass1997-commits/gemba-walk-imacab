@@ -10,7 +10,7 @@ import type { ExportInput, Thumb } from './excel';
 
 const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 const COL = { navy: '2E2A86', blue: '1D64C9', light: 'EEF6FF', ink: '0F172A', grey: '64748B', line: 'CBD5E1', red: 'DC2626', green: '16A34A', amber: 'F59E0B', white: 'FFFFFF', bg: 'F8FAFC' };
-const STATUS_COLOR: Record<string, string> = { ouvert: COL.red, en_cours: COL.amber, resolu: COL.green };
+const STATUS_COLOR: Record<string, string> = { ouvert: COL.amber, en_cours: COL.amber, resolu: COL.green };
 const FONT = 'Calibri';
 const W = 13.333; // LAYOUT_WIDE : 13,33 × 7,5 pouces
 const MAX_TABLE_ROWS = 66, ROWS_PER_SLIDE = 11, MAX_PAIRS = 40, MAX_OPEN_PHOTOS = 24;
@@ -142,7 +142,7 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
     if (cats[0]) pts.push(`Catégorie principale : ${cats[0].name} (${cats[0].count} écart(s), ${pct(cats[0].pct)}).`);
     const topM = stats.byMachine.filter((m) => m.total > 0)[0];
     if (topM) pts.push(`Machine la plus concernée : ${topM.code ? topM.code + ' – ' : ''}${topM.name} (${topM.total} écart(s)).`);
-    if (stats.totalDeviations) pts.push(`Taux de résolution : ${pct((resolved / stats.totalDeviations) * 100)} (${resolved} soldé(s) sur ${stats.totalDeviations}).`);
+    if (stats.totalDeviations) pts.push(`Écarts soldés : ${pct((resolved / stats.totalDeviations) * 100)} (${resolved} sur ${stats.totalDeviations}).`);
     if (stats.openDeviations) pts.push(`${stats.openDeviations} écart(s) restent à solder, dont ${devs.filter((d) => d.status !== 'resolu' && isCritical(d.severity)).length} critique(s).`);
     const withAfter = devs.filter((d) => d.status === 'resolu' && d.afterPhotoId).length;
     if (withAfter) pts.push(`${withAfter} action(s) soldée(s) documentée(s) par une photo avant / après.`);
@@ -165,7 +165,7 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
     for (let pg = 0; pg < pages; pg++) {
       const sl = pptx.addSlide({ masterName: 'GW' });
       header(sl, `Indicateurs par machine${pages > 1 ? ` (${pg + 1}/${pages})` : ''}`, `${ind.length} machine(s) · ${stats.totalDeviations} écart(s) · ${stats.inspectionsCount} inspection(s) — de la machine la plus concernée à la moins concernée`);
-      const rows: any[] = [[hcell('Machine', 'left'), hcell('Zone', 'left'), hcell('Inspections'), hcell('Écarts'), hcell('Ouverts'), hcell('Critiques'), hcell('% soldés'), hcell('Part du total')]];
+      const rows: any[] = [[hcell('Machine', 'left'), hcell('Zone', 'left'), hcell('Inspections'), hcell('Écarts'), hcell('En cours'), hcell('Critiques'), hcell('% soldés'), hcell('Part du total')]];
       ind.slice(pg * per, (pg + 1) * per).forEach((r, i) => {
         const z = i % 2 ? { fill: { color: COL.bg } } : {};
         const hot = r.total > 0 && r.total === maxTotal;
@@ -257,7 +257,7 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
     const hcell = (t: string) => ({ text: t, options: { bold: true, color: COL.white, fill: { color: COL.navy } } });
     for (let p = 0; p < pages; p++) {
       const s = pptx.addSlide({ masterName: 'GW' });
-      header(s, `Écarts à solder${pages > 1 ? ` (${p + 1}/${pages})` : ''}`, `${open.length} écart(s) ouvert(s) ou en cours, du plus sévère au moins sévère`);
+      header(s, `Écarts à solder${pages > 1 ? ` (${p + 1}/${pages})` : ''}`, `${open.length} écart(s) en cours (non soldés), du plus sévère au moins sévère`);
       const rows: any[] = [[hcell('Date'), hcell('Machine'), hcell('Catégorie'), hcell('Écart'), hcell('Sévérité'), hcell('Statut'), hcell('Responsable')]];
       shown.slice(p * ROWS_PER_SLIDE, (p + 1) * ROWS_PER_SLIDE).forEach((d, i) => {
         const zebra = i % 2 ? { fill: { color: COL.bg } } : {};
@@ -309,7 +309,7 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
   for (let p = 0; p < ph.length; p += 4) {
     const s = pptx.addSlide({ masterName: 'GW' });
     const n = Math.ceil(ph.length / 4);
-    header(s, `Écarts à solder en images${n > 1 ? ` (${p / 4 + 1}/${n})` : ''}`, 'Constats photographiés lors du tour de ligne, encore ouverts ou en cours');
+    header(s, `Écarts à solder en images${n > 1 ? ` (${p / 4 + 1}/${n})` : ''}`, 'Constats photographiés lors du tour de ligne, encore en cours (non soldés)');
     ph.slice(p, p + 4).forEach((d, i) => {
       const cw = 5.95, chh = 2.62, x = i % 2 ? W - 0.6 - cw : 0.6, y = i < 2 ? 1.45 : 4.25;
       s.addShape('roundRect', { x, y, w: cw, h: chh, rectRadius: 0.06, fill: { color: COL.white }, line: { color: COL.line, width: 0.75 } });

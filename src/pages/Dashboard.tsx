@@ -97,7 +97,7 @@ export default function Dashboard() {
         <Kpi label="Machines inspectées" value={s.inspectedMachines} icon={<ClipboardCheck size={18} />} tone="blue" sub={`${s.inspectionsCount} inspection(s) · ${s.compliantInspections} conforme(s)`} />
         <Kpi label="Réalisation" value={<span data-testid="kpi-completion">{fmtPct(s.completion, 0)}</span>} icon={<Percent size={18} />} tone={s.completion >= 100 ? 'green' : 'blue'} sub={<ProgressBar value={s.completion} className="mt-1" />} />
         <Kpi label="Total écarts" value={<span data-testid="kpi-total">{s.totalDeviations}</span>} icon={<ListChecks size={18} />} tone="amber" onClick={() => nav('/historique')} sub="Voir l'historique" />
-        <Kpi label="Écarts ouverts" value={<span data-testid="kpi-open">{s.openDeviations}</span>} icon={<AlertTriangle size={18} />} tone="amber" sub="non résolus" />
+        <Kpi label="Écarts en cours" value={<span data-testid="kpi-open">{s.openDeviations}</span>} icon={<AlertTriangle size={18} />} tone="amber" sub="non soldés" />
         <Kpi label="Critiques (≥ 75 %)" value={<span data-testid="kpi-critical">{s.criticalDeviations}</span>} icon={<AlertOctagon size={18} />} tone="red" sub={fmtPct(s.totalDeviations ? (s.criticalDeviations / s.totalDeviations) * 100 : 0) + ' du total'} />
         <Kpi label="Opérateurs concernés" value={s.operatorsInvolved} icon={<Users size={18} />} />
         <Kpi label="Machine la + concernée" value={<span className="text-lg truncate block">{top ? top.name : '—'}</span>} icon={<Trophy size={18} />} tone="red" sub={top ? `${top.total} écart(s) · ${fmtPct(top.pct)}` : 'Aucun écart'} onClick={top ? () => nav(`/machines/${top.machineId}`) : undefined} />
@@ -121,7 +121,7 @@ export default function Dashboard() {
           <h2 className="font-bold mb-3">Sévérité et statut</h2>
           <div className="space-y-4">
             {[{ title: 'Sévérité', rows: s.bySeverity.map((x) => ({ ...x, label: SEVERITIES.find((y) => y.id === x.id)!.label, color: SEVERITIES.find((y) => y.id === x.id)!.color })) },
-              { title: 'Statut', rows: s.byStatus.map((x, i) => ({ ...x, label: STATUSES.find((y) => y.id === x.id)!.label, color: ['#dc2626', '#f59e0b', '#16a34a'][i] })) }].map((g) => (
+              { title: 'Statut', rows: s.byStatus.map((x) => ({ ...x, label: STATUSES.find((y) => y.id === x.id)!.label, color: x.id === 'resolu' ? '#16a34a' : '#f59e0b' })) }].map((g) => (
               <div key={g.title}>
                 <div className="section-title mb-1.5">{g.title}</div>
                 <div className="flex h-3 rounded-full overflow-hidden bg-slate-100 dark:bg-ink-700">

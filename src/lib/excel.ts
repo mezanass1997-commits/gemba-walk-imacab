@@ -170,7 +170,7 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
     ['Inspections réalisées', stats.inspectionsCount],
     ['Inspections conformes (sans écart)', stats.compliantInspections],
     ['Total écarts', stats.totalDeviations],
-    ['Écarts ouverts (non résolus)', stats.openDeviations],
+    ['Écarts en cours (non soldés)', stats.openDeviations],
     ['Écarts critiques (sévérité ≥ 75 %)', stats.criticalDeviations],
     ['Sévérité moyenne', stats.totalDeviations ? stats.devs.reduce((a, d) => a + Number(d.severity), 0) / stats.totalDeviations / 100 : 0, '0%'],
     ['Opérateurs concernés', stats.operatorsInvolved]
@@ -196,8 +196,8 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   const catStart = r + 1;
   r = writeTable(ws, [
     { header: 'Catégorie', key: 'name', width: 30 }, { header: 'Écarts', key: 'count', width: 12 },
-    { header: '%', key: 'pct', width: 12, fmt: '0.0%' }, { header: 'Ouverts', key: 'open', width: 12 },
-    { header: 'Résolus', key: 'resolved', width: 12 }, { header: 'Critiques', key: 'critical', width: 12 }
+    { header: '%', key: 'pct', width: 12, fmt: '0.0%' }, { header: 'En cours', key: 'open', width: 12 },
+    { header: 'Soldés', key: 'resolved', width: 12 }, { header: 'Critiques', key: 'critical', width: 12 }
   ], stats.byCategory.map((c) => ({ ...c, pct: frac(c.pct) })), r, 1, false);
   dataBar(ws, 3, catStart, r - 1, 'FF2B7DE9', 1);
   r += 1;
@@ -249,7 +249,7 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
     { header: 'Opérateur', key: 'operatorName', width: 22 }, { header: 'Catégorie', key: 'categoryName', width: 20 }, { header: 'Titre', key: 'title', width: 28 },
     { header: 'Description', key: 'description', width: 40 }, { header: 'Sévérité', key: 'sev', width: 11, fmt: '0%', align: 'center' }, { header: 'Statut', key: 'st', width: 11 },
     { header: 'Action corrective', key: 'correctiveAction', width: 36 }, { header: 'Responsable', key: 'responsible', width: 18 },
-    { header: 'Date de résolution', key: 'resolutionDate', width: 14, fmt: 'dd/mm/yyyy' },
+    { header: 'Soldé le', key: 'resolutionDate', width: 14, fmt: 'dd/mm/yyyy' },
     { header: 'Image écart', key: 'img', width: 24, align: 'center' },
     { header: 'Image après', key: 'imgAfter', width: 24, align: 'center' }
   ], devs.map((d) => ({
@@ -285,8 +285,7 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
         color: [{ argb: 'FFBBF7D0' }, { argb: 'FFFDE68A' }, { argb: 'FFFCA5A5' }] } as any
     ] });
     we.addConditionalFormatting({ ref: `M2:M${eEnd - 1}`, rules: [
-      { type: 'containsText', operator: 'containsText', text: 'Résolu', priority: 4, style: { ...fill('FFDCFCE7'), font: { color: { argb: 'FF166534' } } } } as any,
-      { type: 'containsText', operator: 'containsText', text: 'Ouvert', priority: 5, style: { ...fill('FFFEE2E2'), font: { color: { argb: 'FF991B1B' } } } } as any,
+      { type: 'containsText', operator: 'containsText', text: 'Soldé', priority: 4, style: { ...fill('FFDCFCE7'), font: { color: { argb: 'FF166534' } } } } as any,
       { type: 'containsText', operator: 'containsText', text: 'En cours', priority: 6, style: fill('FFFEF3C7') } as any
     ] });
   }
@@ -327,7 +326,7 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   const ws5 = wb.addWorksheet('STATISTIQUES', { views: [{ state: 'frozen', ySplit: 1 }] });
   const sEnd = writeTable(ws5, [
     { header: 'Catégorie', key: 'name', width: 26 }, { header: 'Total écarts', key: 'count', width: 13 }, { header: 'Pourcentage', key: 'pct', width: 13, fmt: '0.0%' },
-    { header: 'Écarts ouverts', key: 'open', width: 14 }, { header: 'Écarts résolus', key: 'resolved', width: 14 }, { header: 'Écarts critiques', key: 'critical', width: 15 }
+    { header: 'Écarts en cours', key: 'open', width: 14 }, { header: 'Écarts soldés', key: 'resolved', width: 14 }, { header: 'Écarts critiques', key: 'critical', width: 15 }
   ], stats.byCategory.map((c) => ({ ...c, pct: frac(c.pct) })));
   const tr = ws5.getRow(sEnd);
   tr.values = ['TOTAL', stats.totalDeviations, stats.totalDeviations ? 1 : 0, stats.openDeviations, stats.totalDeviations - stats.openDeviations, stats.criticalDeviations];
@@ -356,8 +355,8 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   const mKeys = [...months.keys()].sort();
   const moEnd = writeTable(wmo, [
     { header: 'Mois', key: 'mois', width: 18, align: 'left' }, { header: 'Inspections réalisées', key: 'inspections', width: 13 }, { header: 'Machines inspectées', key: 'machines', width: 13 },
-    { header: 'Inspections conformes', key: 'conformes', width: 13 }, { header: 'Total écarts', key: 'total', width: 11 }, { header: 'Écarts ouverts', key: 'open', width: 11 },
-    { header: 'Écarts résolus', key: 'resolved', width: 11 }, { header: 'Critiques (≥ 75 %)', key: 'critical', width: 12 }, { header: 'Sévérité moyenne', key: 'sev', width: 11, fmt: '0%' },
+    { header: 'Inspections conformes', key: 'conformes', width: 13 }, { header: 'Total écarts', key: 'total', width: 11 }, { header: 'Écarts en cours', key: 'open', width: 11 },
+    { header: 'Écarts soldés', key: 'resolved', width: 11 }, { header: 'Critiques (≥ 75 %)', key: 'critical', width: 12 }, { header: 'Sévérité moyenne', key: 'sev', width: 11, fmt: '0%' },
     ...catCols.map((c) => ({ header: c.name, key: 'c_' + c.id, width: 13 }))
   ], mKeys.map((k) => {
     const r = months.get(k)!;

@@ -30,7 +30,8 @@ export function useData() {
     zones: sortByName((zones ?? []).filter((z) => inZone(z.id))),
     categories: categories ?? [],
     inspections: (inspections ?? []).filter((i) => inZone(i.zoneId)),
-    deviations: (deviations ?? []).filter((d) => inZone(d.zoneId))
+    // ancien statut « Ouvert » lu comme « En cours »
+    deviations: (deviations ?? []).filter((d) => inZone(d.zoneId)).map((d) => (d.status === 'ouvert' ? { ...d, status: 'en_cours' as const } : d))
   };
 }
 export type AppData = ReturnType<typeof useData>;

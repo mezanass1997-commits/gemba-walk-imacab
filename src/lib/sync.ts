@@ -104,7 +104,7 @@ export function sanitize(table: SyncedTable, id: string, raw: DocumentData): any
     case 'inspections': return isDate(r.date) && isStr(r.machineId) ? r : null;
     case 'deviations': {
       if (!isDate(r.date) || !isStr(r.machineId) || !isStr(r.categoryId) || !isStr(r.inspectionId) || !isStr(r.title)) return null;
-      return { ...r, severity: normalizeSeverity(r.severity), status: ['ouvert', 'en_cours', 'resolu'].includes(r.status) ? r.status : 'ouvert' };
+      return { ...r, severity: normalizeSeverity(r.severity), status: r.status === 'resolu' ? 'resolu' : 'en_cours' };
     }
     case 'photos': return isStr(r.dataUrl) && r.dataUrl.startsWith('data:image/') ? r : null;
   }

@@ -53,7 +53,7 @@ export function validateBackup(raw: unknown): Validation {
   }
   if (!errors.length) {
     // Compatibilité avec les sauvegardes des versions précédentes
-    b.data.deviations?.forEach((d: any) => { d.severity = normalizeSeverity(d.severity); if (d.afterPhotoId === undefined) d.afterPhotoId = null; });
+    b.data.deviations?.forEach((d: any) => { d.severity = normalizeSeverity(d.severity); if (d.afterPhotoId === undefined) d.afterPhotoId = null; d.status = d.status === 'resolu' ? 'resolu' : 'en_cours'; });
     b.data.operators?.forEach((o: any) => { if (!Array.isArray(o.machineIds)) { o.machineIds = o.machineId ? [o.machineId] : []; delete o.machineId; } });
   }
   return { ok: errors.length === 0, errors, counts, backup: errors.length ? undefined : (b as Backup) };

@@ -20,13 +20,14 @@ export function normalizeSeverity(v: unknown): Severity {
   const levels = [0, 25, 50, 75, 100];
   return String(levels.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a))) as Severity;
 }
+/** Deux statuts : « En cours » et « Soldé ». L'ancien statut « Ouvert » est lu comme « En cours ». */
 export const STATUSES: { id: DevStatus; label: string }[] = [
-  { id: 'ouvert', label: 'Ouvert' },
   { id: 'en_cours', label: 'En cours' },
-  { id: 'resolu', label: 'Résolu' }
+  { id: 'resolu', label: 'Soldé' }
 ];
 export const sevLabel = (s: Severity) => SEVERITIES.find((x) => x.id === s)?.label ?? s;
-export const statusLabel = (s: DevStatus) => STATUSES.find((x) => x.id === s)?.label ?? s;
+export const normalizeStatus = (s: unknown): DevStatus => (s === 'resolu' ? 'resolu' : 'en_cours');
+export const statusLabel = (s: DevStatus) => (s === 'resolu' ? 'Soldé' : 'En cours');
 
 export const MACHINE_TYPES = ['Extrudeuse', 'Gaineuse', 'Torsadeuse', 'Assembleuse', 'Câbleuse', 'Dévidage', 'Survideuse', 'Tréfileuse', 'Armure', 'Rubanage', 'Injection', 'Montage', 'Bobinoir', 'Chariot élévateur', "Chef d'équipe", 'Autre'];
 

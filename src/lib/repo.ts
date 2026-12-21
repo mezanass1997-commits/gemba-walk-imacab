@@ -138,7 +138,7 @@ export async function deleteDeviation(id: string) {
   });
 }
 
-/** Solde un écart : statut « Résolu », date de résolution, action corrective et photo « état après » (facultative) */
+/** Solde un écart : statut « Soldé », date « soldé le », action corrective et photo « état après » (facultative) */
 export async function resolveDeviation(id: string, input: { correctiveAction?: string; afterPhotoDataUrl?: string | null }) {
   await db.transaction('rw', db.deviations, db.photos, async () => {
     const d = await db.deviations.get(id);

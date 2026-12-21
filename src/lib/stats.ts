@@ -70,7 +70,7 @@ export function filterDeviations(list: Deviation[], f: Filters, todayStr: string
     (!f.shiftId || d.shiftId === f.shiftId) &&
     (!f.categoryId || d.categoryId === f.categoryId) &&
     (!f.severity || d.severity === f.severity) &&
-    (!f.status || (f.status === 'non_resolu' ? d.status !== 'resolu' : d.status === f.status)));
+    (!f.status || (f.status === 'non_resolu' || f.status === 'en_cours' || f.status === 'ouvert' ? d.status !== 'resolu' : d.status === f.status)));
 }
 
 export type FixedBucket = 's5' | 'nc' | 'dechets' | 'securite' | 'autres';
@@ -216,8 +216,9 @@ export function computeStats(input: StatsInput, f: Filters, todayStr: string): S
 
   const sevs: Severity[] = ['0', '25', '50', '75', '100'];
   const bySeverity = sevs.map((id) => { const c = devs.filter((d) => d.severity === id).length; return { id, count: c, pct: pct(c, total) }; });
-  const sts: DevStatus[] = ['ouvert', 'en_cours', 'resolu'];
-  const byStatus = sts.map((id) => { const c = devs.filter((d) => d.status === id).length; return { id, count: c, pct: pct(c, total) }; });
+  const sts: DevStatus[] = ['en_cours', 'resolu'];
+  // l'ancien statut « ouvert » compte comme « en cours »
+  const byStatus = sts.map((id) => { const c = devs.filter((d) => (d.status === 'resolu' ? 'resolu' : 'en_cours') === id).length; return { id, count: c, pct: pct(c, total) }; });
 
   const dayMap = new Map<string, number>();
   devs.forEach((d) => dayMap.set(d.date, (dayMap.get(d.date) ?? 0) + 1));

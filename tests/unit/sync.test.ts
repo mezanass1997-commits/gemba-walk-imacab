@@ -48,7 +48,7 @@ describe('chemins et contrôle des données', () => {
     expect(sanitize('deviations', 'd1', { date: 'pas une date', title: 'x' })).toBeNull();
     expect(sanitize('photos', 'p1', { dataUrl: 'javascript:alert(1)' })).toBeNull();
     const d = sanitize('deviations', 'd2', { date: '2026-12-21', machineId: 'm', categoryId: 'c', inspectionId: 'i', title: 'T', severity: 'critique', status: '??', syncAt: 1, by: 'u', deleted: false });
-    expect(d).toMatchObject({ id: 'd2', severity: '100', status: 'ouvert' });
+    expect(d).toMatchObject({ id: 'd2', severity: '100', status: 'en_cours' });
     expect('syncAt' in d && 'by' in d).toBe(false);
   });
 });
