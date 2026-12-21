@@ -3,24 +3,16 @@ import { Bar, CartesianGrid, Cell, ComposedChart, Line, ReferenceLine, Responsiv
 import { Segmented } from './ui';
 import { pareto } from '../lib/pareto';
 import type { Stats } from '../lib/stats';
-import { fmtPct, norm } from '../lib/utils';
+import { fmtPct } from '../lib/utils';
+import { paretoItems, type ParetoKind } from '../lib/indicators';
 
-type Kind = 'machines' | 'categories' | 'types';
 const tooltipStyle = { borderRadius: 12, border: '1px solid #cbd5e1', fontSize: 13, color: '#0f172a' };
 const short = (s: string, n = 11) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
 /** Pareto des écarts (règle des 80/20) : par machine, par catégorie ou par type d'écart */
 export function ParetoCard({ s }: { s: Stats }) {
-  const [kind, setKind] = useState<Kind>('machines');
-  const items = kind === 'machines'
-    ? s.byMachine.map((m) => ({ key: m.machineId, label: m.code || m.name, full: m.code ? `${m.code} – ${m.name}` : m.name, count: m.total }))
-    : kind === 'categories'
-      ? s.byCategory.map((c) => ({ key: c.id, label: c.name, full: c.name, count: c.count }))
-      : (() => {
-          const m = new Map<string, { label: string; count: number }>();
-          for (const d of s.devs) { const k = norm(d.title.trim()); const e = m.get(k); if (e) e.count++; else m.set(k, { label: d.title.trim(), count: 1 }); }
-          return [...m.entries()].map(([key, v]) => ({ key, label: v.label, full: v.label, count: v.count }));
-        })();
+  const [kind, setKind] = useState<ParetoKind>('machines');
+  const items = paretoItems(s, kind);
   const fullOf = new Map(items.map((i) => [i.key, i.full]));
   const p = pareto(items, 10);
   const vital = new Set(p.vitalFew.map((r) => r.key));

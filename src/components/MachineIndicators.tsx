@@ -2,24 +2,14 @@ import { useNavigate } from 'react-router-dom';
 import type { Machine } from '../types';
 import type { Filters, Stats } from '../lib/stats';
 import { cx, fmtPct } from '../lib/utils';
+import { machineIndicatorRows } from '../lib/indicators';
 
 /** Indicateurs par machine : toutes les machines du périmètre, même sans écart */
 export function MachineIndicators({ s, machines, filters, zoneName }: { s: Stats; machines: Machine[]; filters: Filters; zoneName: (id: string | null) => string }) {
   const nav = useNavigate();
-  const byId = new Map(s.byMachine.map((m) => [m.machineId, m]));
-  const scope = machines.filter((m) => m.active && (!filters.machineId || m.id === filters.machineId) && (!filters.zoneId || m.zoneId === filters.zoneId));
-  const rows = [
-    ...scope.map((m) => {
-      const st = byId.get(m.id);
-      return { id: m.id, code: m.code, name: m.name, zone: zoneName(m.zoneId), inspections: st?.inspections ?? 0, total: st?.total ?? 0, open: st?.open ?? 0, critical: st?.critical ?? 0, pct: st?.pct ?? 0 };
-    }),
-    // machines supprimées ou désactivées qui ont encore des écarts sur la période
-    ...s.byMachine.filter((m) => !scope.some((x) => x.id === m.machineId) && m.total > 0)
-      .map((m) => ({ id: m.machineId, code: m.code, name: m.name, zone: m.zoneName, inspections: m.inspections, total: m.total, open: m.open, critical: m.critical, pct: m.pct }))
-  ].sort((a, b) => b.total - a.total || b.critical - a.critical || a.name.localeCompare(b.name, 'fr', { numeric: true }));
+  const rows = machineIndicatorRows(s, machines, filters, zoneName);
   if (!rows.length) return <p className="text-sm text-slate-500">Aucune machine dans le périmètre.</p>;
   const max = Math.max(...rows.map((r) => r.total), 1);
-  const solvedOf = (r: { total: number; open: number }) => (r.total ? ((r.total - r.open) / r.total) * 100 : null);
   const solvedCls = (v: number | null) => (v === null ? 'text-slate-400' : v >= 80 ? 'text-emerald-600' : v >= 50 ? 'text-amber-600' : 'text-red-600');
   const bar = (n: number) => <div className="h-1.5 mt-1.5 rounded-full bg-slate-100 dark:bg-ink-700 overflow-hidden"><div className="h-full rounded-full bg-amber-500" style={{ width: `${(n / max) * 100}%` }} /></div>;
   return (
@@ -27,7 +17,7 @@ export function MachineIndicators({ s, machines, filters, zoneName }: { s: Stats
       {/* Téléphone : une ligne par machine, chiffres en dessous */}
       <ul className="sm:hidden divide-y divide-slate-100 dark:divide-ink-800 -mx-1" data-testid="machine-indicators">
         {rows.map((r) => {
-          const solved = solvedOf(r);
+          const solved = r.solved;
           return (
             <li key={r.id} data-testid="mi-row">
               <button className="w-full text-left px-1 py-2.5 rounded-lg active:bg-slate-50 dark:active:bg-ink-800/50" onClick={() => nav(`/machines/${r.id}`)}>
@@ -68,7 +58,7 @@ export function MachineIndicators({ s, machines, filters, zoneName }: { s: Stats
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-ink-800">
             {rows.map((r) => {
-              const solved = solvedOf(r);
+              const solved = r.solved;
               return (
                 <tr key={r.id} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-ink-800/50" onClick={() => nav(`/machines/${r.id}`)}>
                   <td className="py-2 pl-4 pr-2">

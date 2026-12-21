@@ -289,13 +289,23 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   const slideFiles = Object.keys(zip.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f)).sort((a, b) => parseInt(a.match(/\d+/)) - parseInt(b.match(/\d+/)));
   const slideTxt = await Promise.all(slideFiles.map((f) => zip.file(f).async('string')));
   const txt = (i) => (slideTxt[i] || '').replace(/<[^>]+>/g, ' ');
-  ok('PPT : 5 diapositives (couverture, synthèse, machines, à solder, avant/après)', slideFiles.length === 5, `slides=${slideFiles.length}`);
+  const find = (t) => slideTxt.findIndex((x, i) => txt(i).includes(t));
+  ok('PPT : 8 diapositives (couverture, synthèse, indicateurs, 3 Pareto, à solder, avant/après)', slideFiles.length === 8, `slides=${slideFiles.length}`);
   ok('PPT : couverture', txt(0).includes('Rapport Gemba Walk'));
   ok('PPT : synthèse + points clés', txt(1).includes('Synthèse de la période') && txt(1).includes('Points clés') && txt(1).includes('3 écart(s) relevé(s)'));
-  ok('PPT : graphiques natifs', Object.keys(zip.files).filter((f) => /^ppt\/charts\/chart\d+\.xml$/.test(f)).length === 3);
-  ok('PPT : tableau des écarts à solder', txt(3).includes('Écarts à solder') && txt(3).includes('Sol sale'));
-  ok('PPT : diapositive Avant / Après', txt(4).includes('Avant / Après') && txt(4).includes('AVANT') && txt(4).includes('APRÈS') && txt(4).includes('Réglage filière'));
-  const picRels = (await zip.file('ppt/slides/_rels/slide5.xml.rels').async('string')).match(/relationships\/image"/g) || [];
+  const iInd = find('Indicateurs par machine');
+  ok('PPT : indicateurs par machine (toutes les machines, même sans écart)', iInd === 2 && txt(iInd).includes('Extrudeuse 2') && txt(iInd).includes('Armure 1 bis') && txt(iInd).includes('% soldés'));
+  const iPm = find('Pareto des écarts par machine'), iPc = find('Pareto des écarts par catégorie'), iPt = find('Pareto des écarts par type');
+  ok('PPT : Pareto par machine, catégorie et type', iPm === 3 && iPc === 4 && iPt === 5 && txt(iPm).includes('À traiter en priorité') && txt(iPm).includes('EXT-01'), `${iPm},${iPc},${iPt}`);
+  const chartFiles = Object.keys(zip.files).filter((f) => /^ppt\/charts\/chart\d+\.xml$/.test(f));
+  ok('PPT : graphiques natifs (synthèse + 3 Pareto)', chartFiles.length === 4, `charts=${chartFiles.length}`);
+  const combo = await Promise.all(chartFiles.map((f) => zip.file(f).async('string')));
+  ok('PPT : Pareto = barres + courbe du cumul sur 2 axes', combo.filter((x) => x.includes('<c:barChart>') && x.includes('<c:lineChart>')).length === 3);
+  const iSold = find('Écarts à solder');
+  ok('PPT : tableau des écarts à solder', iSold === 6 && txt(iSold).includes('Sol sale'));
+  const iAa = find('Avant / Après');
+  ok('PPT : diapositive Avant / Après', iAa === 7 && txt(iAa).includes('AVANT') && txt(iAa).includes('APRÈS') && txt(iAa).includes('Réglage filière'));
+  const picRels = (await zip.file(`ppt/slides/_rels/slide${iAa + 1}.xml.rels`).async('string')).match(/relationships\/image"/g) || [];
   ok('PPT : photos avant et après insérées', picRels.length === 2, `images=${picRels.length}`);
 
   // --- Sauvegarde JSON
@@ -506,7 +516,8 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await page.goto(URL + '#/historique'); await page.getByTestId('period-monthpick').click(); await page.getByTestId('hist-search').fill('hors ligne');
   ok('Retour du réseau : l’administrateur reçoit l’écart', await waitCard(page, 'Écart saisi hors ligne', 30000));
   TOTAL++;
-  // Déconnexion : copie locale effacée
+  // Déconnexion : copie locale effacée (après l'envoi des saisies en attente)
+  ok('Retour du réseau : plus rien en attente sur le téléphone', await A1.p.waitForSelector('header [data-testid=sync-badge][data-pending="0"]', { state: 'attached', timeout: 30000 }).then(() => true).catch(() => false));
   await A1.p.goto(URL + '#/parametres');
   await A1.p.getByTestId('logout').click();
   ok('Déconnexion → écran de connexion', await vis(A1.p.getByTestId('login-id'), 10000));

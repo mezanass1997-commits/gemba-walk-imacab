@@ -101,7 +101,8 @@ export default function ExportPage() {
         <ol className="list-decimal pl-5 space-y-1">
           <li><b>Couverture</b> – logo IMACAB, période et date du rapport.</li>
           <li><b>Synthèse</b> – indicateurs clés, répartition par catégorie et points clés calculés automatiquement.</li>
-          <li><b>Machines et avancement</b> – top 10 des machines et statut des écarts.</li>
+          <li><b>Indicateurs par machine</b> – toutes les machines du périmètre : inspections, écarts, ouverts, critiques, % soldés, part du total.</li>
+          <li><b>Pareto des écarts</b> – par machine, par catégorie et par type d’écart, avec ce qu’il faut traiter en priorité (règle des 80/20).</li>
           <li><b>Écarts à solder</b> – tableau des écarts ouverts ou en cours, du plus sévère au moins sévère.</li>
           <li><b>Avant / Après</b> – une diapositive par action soldée avec photo état après, à côté de la photo de l’écart.</li>
           <li><b>Écarts à solder en images</b> – les photos des écarts encore ouverts.</li>

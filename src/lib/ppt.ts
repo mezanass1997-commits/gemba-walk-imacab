@@ -2,6 +2,8 @@ import type { Deviation } from '../types';
 import { computeStats, describeRange, resolveRange, type Filters } from './stats';
 import { SEVERITIES, isCritical, statusLabel } from './defaults';
 import { frDate, nowTime, today } from './utils';
+import { machineIndicatorRows, paretoItems, type ParetoKind } from './indicators';
+import { pareto } from './pareto';
 import type { ExportInput, Thumb } from './excel';
 
 /** Rapport PowerPoint (.pptx) généré sur l'appareil, à partir des mêmes filtres que le rapport Excel */
@@ -151,27 +153,102 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
     });
   }
 
-  /* ===== 3. Machines et statut ===== */
-  if (devs.length) {
-    const s = pptx.addSlide({ masterName: 'GW' });
-    header(s, 'Machines et avancement des actions', 'Où se concentrent les écarts, et où en sont les actions');
-    const top = stats.byMachine.filter((m) => m.total > 0).slice(0, 10);
-    s.addChart(pptx.ChartType.bar, [{ name: 'Écarts', labels: top.map((m) => cut(m.code || m.name, 22)), values: top.map((m) => m.total) }], {
-      x: 0.6, y: 1.45, w: 7.3, h: 5.45, barDir: 'bar', chartColors: [COL.blue], catAxisOrientation: 'maxMin',
-      showTitle: true, title: `Top ${top.length} des machines (nombre d'écarts)`, titleFontSize: 14, titleColor: COL.ink, titleFontFace: FONT,
-      catAxisLabelFontSize: 11, catAxisLabelFontFace: FONT, valAxisHidden: true, valGridLine: { style: 'none' },
-      showValue: true, dataLabelPosition: 'outEnd', dataLabelFontSize: 11, dataLabelColor: COL.ink, barGapWidthPct: 45
-    } as any);
-    const st = stats.byStatus.filter((x) => x.count > 0);
-    s.addChart(pptx.ChartType.doughnut, [{ name: 'Statut', labels: st.map((x) => statusLabel(x.id)), values: st.map((x) => x.count) }], {
-      x: 8.2, y: 1.45, w: 4.55, h: 5.45, holeSize: 55, chartColors: st.map((x) => STATUS_COLOR[x.id]),
-      showTitle: true, title: 'Statut des écarts', titleFontSize: 14, titleColor: COL.ink, titleFontFace: FONT,
-      showLegend: true, legendPos: 'b', legendFontSize: 12, legendFontFace: FONT,
-      showValue: true, showPercent: false, dataLabelColor: COL.white, dataLabelFontSize: 12
-    } as any);
+  /* ===== 3. Indicateurs par machine (tableau, toutes les machines du périmètre) ===== */
+  const zoneName = (id: string | null) => input.zones.find((z) => z.id === id)?.name ?? '';
+  const ind = machineIndicatorRows(stats, input.machines, filters, zoneName);
+  if (ind.length) {
+    const per = 12;
+    const pages = Math.ceil(ind.length / per);
+    const maxTotal = Math.max(...ind.map((r) => r.total), 1);
+    const hcell = (t: string, align: 'left' | 'right' | 'center' = 'center') => ({ text: t, options: { bold: true, color: COL.white, fill: { color: COL.navy }, align } });
+    const solvedColor = (v: number | null) => (v === null ? COL.grey : v >= 80 ? COL.green : v >= 50 ? 'D97706' : COL.red);
+    for (let pg = 0; pg < pages; pg++) {
+      const sl = pptx.addSlide({ masterName: 'GW' });
+      header(sl, `Indicateurs par machine${pages > 1 ? ` (${pg + 1}/${pages})` : ''}`, `${ind.length} machine(s) · ${stats.totalDeviations} écart(s) · ${stats.inspectionsCount} inspection(s) — de la machine la plus concernée à la moins concernée`);
+      const rows: any[] = [[hcell('Machine', 'left'), hcell('Zone', 'left'), hcell('Inspections'), hcell('Écarts'), hcell('Ouverts'), hcell('Critiques'), hcell('% soldés'), hcell('Part du total')]];
+      ind.slice(pg * per, (pg + 1) * per).forEach((r, i) => {
+        const z = i % 2 ? { fill: { color: COL.bg } } : {};
+        const hot = r.total > 0 && r.total === maxTotal;
+        rows.push([
+          { text: cut(r.code ? `${r.code} – ${r.name}` : r.name, 34), options: { ...z, bold: true } },
+          { text: cut(r.zone || '—', 18), options: z },
+          { text: String(r.inspections), options: { ...z, align: 'center' } },
+          { text: String(r.total), options: { ...z, align: 'center', bold: true, ...(hot ? { color: COL.white, fill: { color: COL.red } } : {}) } },
+          { text: String(r.open), options: { ...z, align: 'center', bold: !!r.open, color: r.open ? 'D97706' : COL.grey } },
+          { text: String(r.critical), options: { ...z, align: 'center', bold: !!r.critical, color: r.critical ? COL.red : COL.grey } },
+          { text: r.solved === null ? '—' : pct(r.solved), options: { ...z, align: 'center', bold: true, color: solvedColor(r.solved) } },
+          { text: r.total ? pct(r.pct, 1) : '—', options: { ...z, align: 'center', color: COL.grey } }
+        ]);
+      });
+      sl.addTable(rows, {
+        x: 0.6, y: 1.45, w: W - 1.2, colW: [3.7, 1.9, 1.15, 1.0, 1.0, 1.05, 1.15, 1.18],
+        fontFace: FONT, fontSize: 11.5, color: COL.ink, rowH: 0.4, valign: 'middle', margin: [2, 6, 2, 6],
+        border: { type: 'solid', pt: 0.5, color: COL.line }
+      } as any);
+      if (pg === pages - 1) sl.addText('% soldés : part des écarts de la machine qui sont soldés (vert ≥ 80 %, orange ≥ 50 %, rouge en dessous). Part du total : part des écarts de la période.',
+        { x: 0.6, y: 6.62, w: W - 1.2, h: 0.35, fontFace: FONT, fontSize: 10, italic: true, color: COL.grey, margin: 0 });
+    }
   }
 
-  /* ===== 4. Écarts à solder (tableau) ===== */
+  /* ===== 4. Pareto des écarts : machines, catégories, types d'écart ===== */
+  const paretoSlide = (kind: ParetoKind, title: string, unit: string) => {
+    const items = paretoItems(stats, kind);
+    const fullOf = new Map(items.map((i) => [i.key, i.full]));
+    const pa = pareto(items, 10);
+    if (!pa.total) return;
+    const sl = pptx.addSlide({ masterName: 'GW' });
+    header(sl, title, `${pa.total} écart(s) · règle des 80/20 : en rouge, ${unit} qui font l'essentiel des écarts`);
+    const vital = new Set(pa.vitalFew.map((r) => r.key));
+    const labels = pa.rows.map((r) => cut(r.label, 16));
+    sl.addChart([
+      { type: pptx.ChartType.bar, data: [
+        { name: 'À traiter en priorité', labels, values: pa.rows.map((r) => (vital.has(r.key) ? r.count : 0)) },
+        { name: 'Autres', labels, values: pa.rows.map((r) => (vital.has(r.key) ? 0 : r.count)) }
+      ], options: { barGrouping: 'stacked', chartColors: [COL.red, '2B7DE9'], barGapWidthPct: 45 } },
+      { type: pptx.ChartType.line, data: [{ name: 'Cumul (%)', labels, values: pa.rows.map((r) => Math.round(r.cum * 10) / 10) }],
+        options: { chartColors: [COL.amber], lineSize: 3, lineDataSymbol: 'circle', lineDataSymbolSize: 8, secondaryValAxis: true, secondaryCatAxis: true } },
+      { type: pptx.ChartType.line, data: [{ name: 'Seuil 80 %', labels, values: pa.rows.map(() => 80) }],
+        options: { chartColors: [COL.grey], lineSize: 1.5, lineDash: 'dash', lineDataSymbol: 'none', secondaryValAxis: true, secondaryCatAxis: true } }
+    ] as any, {
+      x: 0.5, y: 1.4, w: 7.9, h: 5.55, fontFace: FONT,
+      valAxes: [
+        { showValAxisTitle: true, valAxisTitle: "Nombre d'écarts", valAxisTitleFontSize: 11, valAxisMinVal: 0, valAxisLabelFontSize: 11, valAxisLabelFormatCode: '0',
+          ...(pa.rows[0].count <= 10 ? { valAxisMajorUnit: 1, valAxisMaxVal: pa.rows[0].count + 1 } : {}), valGridLine: { color: 'E2E8F0', size: 0.5 } },
+        { showValAxisTitle: true, valAxisTitle: 'Cumul (%)', valAxisTitleFontSize: 11, valAxisMinVal: 0, valAxisMaxVal: 100, valAxisMajorUnit: 20, valAxisLabelFontSize: 11, valGridLine: { style: 'none' } }
+      ],
+      catAxes: [{ catAxisLabelFontSize: 10, catAxisLabelRotate: labels.length > 5 ? -40 : 0 }, { catAxisHidden: true }],
+      showLegend: true, legendPos: 'b', legendFontSize: 11, legendFontFace: FONT
+    } as any);
+    // À droite : priorités et classement
+    const px = 8.65, pw = W - 0.6 - px;
+    sl.addShape('roundRect', { x: px, y: 1.4, w: pw, h: 1.35, rectRadius: 0.06, fill: { color: 'FEF2F2' }, line: { color: 'FECACA', width: 0.75 } });
+    sl.addText([
+      { text: 'À traiter en priorité', options: { bold: true, color: COL.red, breakLine: true } },
+      { text: `${pa.vitalFew.length} ${unit} = ${pct(pa.vitalFew[pa.vitalFew.length - 1]?.cum ?? 0)} des écarts`, options: { color: COL.ink, breakLine: true } },
+      { text: cut(pa.vitalFew.map((r) => fullOf.get(r.key) ?? r.label).join(', '), 110), options: { color: COL.grey, fontSize: 11 } }
+    ], { x: px + 0.15, y: 1.45, w: pw - 0.3, h: 1.25, fontFace: FONT, fontSize: 13, valign: 'middle', margin: 0 });
+    const rows: any[] = [[
+      { text: '#', options: { bold: true, color: COL.white, fill: { color: COL.navy }, align: 'center' } },
+      { text: kind === 'machines' ? 'Machine' : kind === 'categories' ? 'Catégorie' : "Type d'écart", options: { bold: true, color: COL.white, fill: { color: COL.navy } } },
+      { text: 'Nb', options: { bold: true, color: COL.white, fill: { color: COL.navy }, align: 'center' } },
+      { text: 'Cumul', options: { bold: true, color: COL.white, fill: { color: COL.navy }, align: 'center' } }
+    ]];
+    pa.rows.forEach((r, i) => {
+      const v = vital.has(r.key);
+      rows.push([
+        { text: String(i + 1), options: { align: 'center', bold: true, color: v ? COL.white : COL.grey, fill: { color: v ? COL.red : COL.bg } } },
+        { text: cut(fullOf.get(r.key) ?? r.label, 30), options: { bold: v } },
+        { text: String(r.count), options: { align: 'center', bold: true } },
+        { text: pct(r.cum), options: { align: 'center', color: 'B45309' } }
+      ]);
+    });
+    sl.addTable(rows, { x: px, y: 2.9, w: pw, colW: [0.4, pw - 0.4 - 0.55 - 0.8, 0.55, 0.8], fontFace: FONT, fontSize: 10.5, color: COL.ink, rowH: 0.34, valign: 'middle', margin: [1, 4, 1, 4], border: { type: 'solid', pt: 0.5, color: COL.line } } as any);
+  };
+  paretoSlide('machines', 'Pareto des écarts par machine', 'machine(s)');
+  paretoSlide('categories', 'Pareto des écarts par catégorie', 'catégorie(s)');
+  paretoSlide('types', "Pareto des écarts par type d'écart", "type(s) d'écart");
+
+  /* ===== 5. Écarts à solder (tableau) ===== */
   const open = devs.filter((d) => d.status !== 'resolu')
     .sort((a, b) => Number(b.severity) - Number(a.severity) || (a.date + a.time).localeCompare(b.date + b.time));
   if (open.length) {
@@ -204,7 +281,7 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
     }
   }
 
-  /* ===== 5. Avant / Après ===== */
+  /* ===== 6. Avant / Après ===== */
   const pairs = pairsOf(devs);
   pairs.forEach((d, i) => {
     const s = pptx.addSlide({ masterName: 'GW' });
@@ -227,7 +304,7 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
     ], { x: 0.8, y: 6.0, w: W - 1.6, h: 0.85, fontFace: FONT, fontSize: 13, valign: 'middle', margin: 0 });
   });
 
-  /* ===== 6. Photos des écarts à solder (4 par diapositive) ===== */
+  /* ===== 7. Photos des écarts à solder (4 par diapositive) ===== */
   const ph = openPhotosOf(devs);
   for (let p = 0; p < ph.length; p += 4) {
     const s = pptx.addSlide({ masterName: 'GW' });
