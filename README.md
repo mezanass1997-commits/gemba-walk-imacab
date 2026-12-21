@@ -4,6 +4,7 @@ Application de tour de ligne (Gemba Walk) pour les agents 5S : inspections par m
 
 - Chaque agent 5S se connecte avec **son identifiant et son mot de passe** et voit **seulement les machines de ses zones**.
 - Un agent modifie ou supprime **seulement les écarts qu'il a saisis**. Il peut **solder** tout écart de ses zones (photo état après, action réalisée).
+- Un agent gère les **opérateurs de ses zones** : ajout, affectation à une machine ou retrait (page de la machine > « Opérateurs de la machine »), désactivation, suppression.
 - L'**administrateur** voit tout. Il gère les zones, les machines, les opérateurs, les catégories, les postes et les comptes.
 - Marche sur PC (Chrome, Edge), Android (APK ou Chrome) et iPhone (Safari). Tout est enregistré **en ligne** et visible sur tous les appareils. Sans réseau, les saisies restent sur l'appareil et partent dès que la connexion revient.
 

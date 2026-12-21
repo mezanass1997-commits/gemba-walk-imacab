@@ -3,18 +3,28 @@ import { Modal, Field, useToast } from './ui';
 import type { Machine, Operator, Zone } from '../types';
 import { saveOperator } from '../lib/repo';
 import { cx } from '../lib/utils';
+import { useSession } from '../lib/session';
 
-export default function OperatorForm({ open, onClose, operator, machines, zones }: { open: boolean; onClose: () => void; operator?: Operator | null; machines: Machine[]; zones: Zone[] }) {
+export default function OperatorForm({ open, onClose, operator, machines, zones, presetMachineId }: { open: boolean; onClose: () => void; operator?: Operator | null; machines: Machine[]; zones: Zone[]; presetMachineId?: string }) {
   const toast = useToast();
+  const { profile } = useSession();
+  // Agent 5S : l'opérateur appartient obligatoirement à une de ses zones
+  const agent = !!profile && profile.role !== 'admin';
   const [f, setF] = useState({ name: '', matricule: '', machineIds: [] as string[], zoneId: '', active: true });
   const [err, setErr] = useState('');
   useEffect(() => {
-    if (open) { setErr(''); setF(operator ? { name: operator.name, matricule: operator.matricule, machineIds: [...(operator.machineIds ?? [])], zoneId: operator.zoneId ?? '', active: operator.active } : { name: '', matricule: '', machineIds: [], zoneId: '', active: true }); }
+    if (!open) return;
+    setErr('');
+    const preset = machines.find((m) => m.id === presetMachineId);
+    setF(operator ? { name: operator.name, matricule: operator.matricule, machineIds: [...(operator.machineIds ?? [])], zoneId: operator.zoneId ?? '', active: operator.active }
+      : { name: '', matricule: '', machineIds: preset ? [preset.id] : [], zoneId: preset?.zoneId ?? (agent ? zones[0]?.id ?? '' : ''), active: true });
   }, [open, operator?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   async function save() {
     if (!f.name.trim()) { setErr("Le nom de l'opérateur est obligatoire."); return; }
     const first = machines.find((x) => x.id === f.machineIds[0]);
-    await saveOperator({ ...(operator ? { id: operator.id } : {}), name: f.name.trim(), matricule: f.matricule.trim(), machineIds: f.machineIds, zoneId: f.zoneId || first?.zoneId || null, active: f.active });
+    const zoneId = f.zoneId || first?.zoneId || (agent ? zones[0]?.id : null) || null;
+    if (agent && (!zoneId || !profile!.zones.includes(zoneId))) { setErr('Choisissez une de vos zones.'); return; }
+    await saveOperator({ ...(operator ? { id: operator.id } : {}), name: f.name.trim(), matricule: f.matricule.trim(), machineIds: f.machineIds, zoneId, active: f.active });
     toast(operator ? 'Opérateur modifié' : 'Opérateur ajouté'); onClose();
   }
   const toggle = (id: string) => setF({ ...f, machineIds: f.machineIds.includes(id) ? f.machineIds.filter((x) => x !== id) : [...f.machineIds, id] });
@@ -46,9 +56,9 @@ export default function OperatorForm({ open, onClose, operator, machines, zones 
             {!groups.length && <p className="text-sm text-slate-500">Aucune machine configurée.</p>}
           </div>
         </div>
-        <Field label="Zone de production (facultatif)">
-          <select className="input" value={f.zoneId} onChange={(e) => setF({ ...f, zoneId: e.target.value })}>
-            <option value="">— Selon la machine —</option>{zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+        <Field label={agent ? 'Zone de production' : 'Zone de production (facultatif)'}>
+          <select className="input" value={f.zoneId} onChange={(e) => setF({ ...f, zoneId: e.target.value })} data-testid="operator-zone">
+            {!agent && <option value="">— Selon la machine —</option>}{zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
           </select>
         </Field>
         <label className="flex items-center gap-3 py-2"><input type="checkbox" className="w-6 h-6 accent-brand-600" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /><span className="font-semibold">Opérateur actif</span></label>

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Pencil, Info, Loader2 } from 'lucide-react';
-import { useData, useShifts, useStoredState, useIsAdmin } from '../hooks';
+import { useData, useShifts, useStoredState } from '../hooks';
+import { canManageOperator } from '../lib/session';
 import { computeStats, EMPTY_FILTERS, type Filters } from '../lib/stats';
 import FilterBar from '../components/FilterBar';
 import { Kpi, Empty } from '../components/ui';
@@ -15,7 +16,6 @@ export default function OperateurDetail() {
   const { id = '' } = useParams();
   const nav = useNavigate();
   const data = useData();
-  const admin = useIsAdmin();
   const shifts = useShifts();
   const [filters, setFilters] = useStoredState<Filters>('tdl-op-filters', { ...EMPTY_FILTERS, period: 'all' });
   const [edit, setEdit] = useState(false);
@@ -37,7 +37,7 @@ export default function OperateurDetail() {
           <h1 className="text-2xl font-extrabold tracking-tight">{o?.name ?? snap?.operatorName}</h1>
           <div className="text-sm text-slate-500">Machine(s) : <b>{assigned.length ? assigned.map((m) => m!.name).join(', ') : 'aucune'}</b></div>
         </div>
-        {o && admin && <button className="btn-secondary !px-3 shrink-0" onClick={() => setEdit(true)} aria-label="Modifier"><Pencil size={18} /></button>}
+        {o && canManageOperator(o) && <button className="btn-secondary !px-3 shrink-0" onClick={() => setEdit(true)} aria-label="Modifier"><Pencil size={18} /></button>}
       </div>
       <FilterBar filters={filters} onChange={setFilters} {...data} shifts={shifts} hide={['operatorId']} />
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 mb-3">

@@ -63,6 +63,26 @@ describe('référentiels', () => {
     // heure du client refusée (la synchronisation repose sur l'heure du serveur)
     await assertFails(setDoc(doc(as('admin'), 'machines/m8'), { id: 'm8', name: 'X', syncAt: Timestamp.fromMillis(0), by: 'admin' }));
   });
+  it('opérateurs : un agent gère ceux de ses zones seulement', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'operators/oA'), { id: 'oA', name: 'Ali', zoneId: 'zA', machineIds: ['m1'], active: true, syncAt: Timestamp.now(), by: 'admin' });
+      await setDoc(doc(ctx.firestore(), 'operators/oB'), { id: 'oB', name: 'Badr', zoneId: 'zB', machineIds: ['m9'], active: true, syncAt: Timestamp.now(), by: 'admin' });
+    });
+    const op = (uid: string, zone: string | null, extra: object = {}) => ({ id: 'oN', name: 'Nouveau', matricule: '', zoneId: zone, machineIds: ['m1'], active: true, ...meta(uid), ...extra });
+    await assertSucceeds(setDoc(doc(as('a1'), 'operators/oN'), op('a1', 'zA')));
+    await assertFails(setDoc(doc(as('a1'), 'operators/oX'), op('a1', 'zB')));
+    await assertFails(setDoc(doc(as('a1'), 'operators/oY'), op('a1', null)));
+    // retirer / affecter une machine, désactiver, supprimer (trace) : dans sa zone
+    await assertSucceeds(setDoc(doc(as('a1'), 'operators/oA'), { machineIds: [], ...meta('a1') }, { merge: true }));
+    await assertSucceeds(setDoc(doc(as('a1'), 'operators/oA'), { active: false, ...meta('a1') }, { merge: true }));
+    await assertSucceeds(setDoc(doc(as('a1'), 'operators/oN'), { deleted: true, ...meta('a1') }, { merge: true }));
+    // autre zone ou changement de zone : refusé
+    await assertFails(setDoc(doc(as('a1'), 'operators/oB'), { machineIds: [], ...meta('a1') }, { merge: true }));
+    await assertFails(setDoc(doc(as('a1'), 'operators/oA'), { zoneId: 'zB', ...meta('a1') }, { merge: true }));
+    await assertFails(setDoc(doc(as('b1'), 'operators/oA'), { name: 'X', ...meta('b1') }, { merge: true }));
+    await assertFails(setDoc(doc(as('off'), 'operators/oA'), { name: 'X', ...meta('off') }, { merge: true }));
+    await assertSucceeds(setDoc(doc(as('admin'), 'operators/oB'), { zoneId: 'zA', ...meta('admin') }, { merge: true }));
+  });
   it('compte désactivé : plus rien', async () => {
     await assertFails(getDoc(doc(as('off'), 'zones/zA')));
     await assertFails(getDoc(doc(as('off'), 'zones/zA/deviations/d1')));

@@ -423,6 +423,28 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   ok('Tableau de bord agent : indicateurs de ses 4 machines', (await A1.p.getByTestId('mi-row').count()) === 4);
   ok('Tableau de bord agent : Pareto de sa zone', await vis(A1.p.getByTestId('pareto-chart').locator('svg')));
   await A1.p.screenshot({ path: path.join(OUT, '19b-agent-dashboard.png'), fullPage: true });
+  // Opérateurs : l'agent gère ceux de sa zone
+  await A1.p.goto(URL + '#/operateurs');
+  ok('Agent : peut ajouter un opérateur', await vis(A1.p.getByTestId('add-operator')));
+  const youssef = A1.p.locator('.card', { hasText: 'Youssef Tazi' });
+  ok('Agent : opérateur d’une autre zone non modifiable', await vis(youssef) && (await youssef.getByRole('button', { name: 'Modifier' }).count()) === 0);
+  await A1.p.goto(URL + '#/machines');
+  await A1.p.getByText('Extrudeuse 2').first().click();
+  await A1.p.getByTestId('machine-operators').waitFor();
+  await A1.p.getByTestId('mo-new').click();
+  await A1.p.getByTestId('operator-name').fill('Hamid Agent');
+  await A1.p.getByTestId('operator-save').click();
+  ok('Agent : nouvel opérateur créé et affecté à la machine', await vis(A1.p.getByTestId('mo-row').filter({ hasText: 'Hamid Agent' })));
+  await A1.p.getByTestId('mo-assign').selectOption({ label: 'Ali Benali (M001)' });
+  ok('Agent : opérateur existant affecté à la machine', await vis(A1.p.getByTestId('mo-row').filter({ hasText: 'Ali Benali' })));
+  await A1.p.screenshot({ path: path.join(OUT, '19c-agent-operateurs-machine.png') });
+  await A1.p.getByRole('button', { name: 'Retirer Ali Benali' }).click();
+  await A1.p.getByTestId('confirm-ok').click();
+  await A1.p.waitForTimeout(400);
+  ok('Agent : opérateur retiré de la machine', (await A1.p.getByTestId('mo-row').filter({ hasText: 'Ali Benali' }).count()) === 0 && (await A1.p.getByTestId('mo-row').filter({ hasText: 'Youssef Tazi' }).count()) === 1);
+  ok('Agent : modifications des opérateurs acceptées par le serveur', await A1.p.waitForSelector('header [data-testid=sync-badge][data-pending="0"]', { state: 'attached', timeout: 15000 }).then(() => true).catch(() => false) && !(await vis(A1.p.getByText('refusée'), 1000)));
+  await page.goto(URL + '#/operateurs');
+  ok('Administrateur : voit l’opérateur ajouté par l’agent', await vis(page.getByText('Hamid Agent'), 15000));
   await histCount(A1.p);
   await A1.p.getByTestId('deviation-card').filter({ hasText: 'Sol sale – huile au sol' }).click();
   await A1.p.getByTestId('dev-resolve').waitFor();

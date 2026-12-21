@@ -7,6 +7,7 @@ import FilterBar from '../components/FilterBar';
 import { Kpi, Empty } from '../components/ui';
 import { CategoryDonut, HBarList } from '../components/Charts';
 import MachineForm from '../components/MachineForm';
+import { MachineOperators } from '../components/MachineOperators';
 import { Assignments, DeviationList, InspectionHistory, groupAssignments } from '../components/DetailParts';
 import { fmtPct, today } from '../lib/utils';
 
@@ -43,6 +44,7 @@ export default function MachineDetail() {
         </div>
         {m && admin && <button className="btn-secondary !px-3 shrink-0" onClick={() => setEdit(true)} aria-label="Modifier"><Pencil size={18} /></button>}
       </div>
+      {m && <MachineOperators machine={m} operators={data.operators} machines={data.machines} zones={data.zones} />}
       <FilterBar filters={filters} onChange={setFilters} {...data} shifts={shifts} hide={['machineId', 'zoneId']} />
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 mb-3">
         <Kpi label="Total écarts" value={s.totalDeviations} tone="amber" />

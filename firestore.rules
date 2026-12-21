@@ -3,6 +3,7 @@ rules_version = '2';
 // À coller dans la console Firebase : Firestore Database > Règles > Publier.
 // - un agent 5S lit et écrit seulement les zones de son compte ;
 // - il modifie ou supprime seulement les écarts qu'il a saisis, et peut solder tout écart de ses zones ;
+// - il ajoute, affecte, retire ou supprime les opérateurs de ses zones ;
 // - l'administrateur voit tout, gère zones, machines, opérateurs, catégories, postes et comptes.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -65,10 +66,18 @@ service cloud.firestore {
       allow read: if active();
       allow create, update: if admin() && meta() && shortStr('name', 120) && shortStr('code', 60);
     }
+    // Opérateurs : l'administrateur gère tout ; un agent 5S gère les opérateurs de ses zones
+    // (ajout, affectation aux machines, retrait, désactivation, suppression).
+    function agentZone(z) { return active() && z is string && z in prof().get('zones', []); }
+    function validOperator() {
+      return meta() && shortStr('name', 120) && shortStr('matricule', 40)
+        && (!('machineIds' in d()) || (d().machineIds is list && d().machineIds.size() <= 200));
+    }
     match /operators/{id} {
       allow read: if active();
-      allow create, update: if admin() && meta() && shortStr('name', 120)
-        && (!('machineIds' in d()) || (d().machineIds is list && d().machineIds.size() <= 200));
+      allow create: if validOperator() && (admin() || agentZone(d().get('zoneId', null)));
+      allow update: if validOperator() && (admin()
+        || (agentZone(resource.data.get('zoneId', null)) && agentZone(d().get('zoneId', null))));
     }
     match /categories/{id} {
       allow read: if active();

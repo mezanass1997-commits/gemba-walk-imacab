@@ -29,3 +29,8 @@ export function canEditRecord(rec: { createdBy?: string | null }, p: Profile | n
   if (!p) return true;
   return p.role === 'admin' || (!!rec.createdBy && rec.createdBy === p.uid);
 }
+/** Opérateurs : l'administrateur gère tout ; un agent 5S gère les opérateurs de ses zones */
+export function canManageOperator(o: { zoneId: string | null }, p: Profile | null = state.profile): boolean {
+  if (!p || p.role === 'admin') return true;
+  return !!o.zoneId && p.zones.includes(o.zoneId);
+}
