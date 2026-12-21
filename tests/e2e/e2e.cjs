@@ -359,6 +359,21 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await closeModal();
   await page.goto(URL + '#/operateurs');
   ok('Opérateur multi-machines', await vis(page.getByText('TREF-A, TREF-B')));
+  // Liste des machines sur téléphone : nombre d'opérateurs (les noms sont dans la fiche machine), pas de défilement de côté
+  { const o = path.join(OUT, 'long.xlsx'); const w = new ExcelJS.Workbook(); const sh = w.addWorksheet('Base');
+    sh.addRow(['Zone', 'Machine', 'Matricule', 'Nom']);
+    for (let i = 0; i < 9; i++) sh.addRow(['Tréfilage', 'TREF-A', 9100 + i, `OPERATEUR AVEC UN NOM TRES LONG ${i}`]);
+    await w.xlsx.writeFile(o);
+    await page.goto(URL + '#/parametres'); await page.getByTestId('open-import').click();
+    await page.getByTestId('import-file').setInputFiles(o); await page.getByTestId('import-preview').waitFor();
+    await page.getByTestId('import-confirm').click(); await page.waitForTimeout(500); }
+  await page.goto(URL + '#/machines'); await page.getByTestId('machine-list').waitFor();
+  const trefA = await page.locator('.card', { hasText: 'TREF-A' }).getByTestId('machine-ops-count').textContent();
+  ok('Machines : nombre d’opérateurs au lieu des noms', /^1[01] opérateurs/.test(trefA), trefA);
+  ok('Machines : pas de défilement de côté sur téléphone', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await page.screenshot({ path: path.join(OUT, '12c-machines-mobile.png') });
+  await page.goto(URL + '#/operateurs'); await page.getByTestId('operator-list').waitFor();
+  ok('Opérateurs : pas de défilement de côté sur téléphone', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await page.goto(URL + '#/');
   await page.getByTestId('kpi-total').waitFor();
 

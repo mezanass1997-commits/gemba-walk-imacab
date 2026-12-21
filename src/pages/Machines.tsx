@@ -45,18 +45,18 @@ export default function Machines() {
         <select className="input !py-2.5" value={state} onChange={(e) => setState(e.target.value as typeof state)} aria-label="État"><option value="all">Toutes</option><option value="active">Actives</option><option value="inactive">Inactives</option></select>
       </div>
       {data.machines.length === 0 ? <Empty icon={<Factory size={40} />} title="Aucune machine" text={admin ? 'Ajoutez vos machines une par une ou en lot.' : "Aucune machine dans vos zones. Demandez à l'administrateur."} action={admin && <button className="btn-primary" onClick={() => setBulk(true)}><ListPlus size={18} />Ajout rapide</button>} /> : (
-        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2.5" data-testid="machine-list">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5" data-testid="machine-list">
           {list.map((m) => {
-            const ops = data.operators.filter((o) => o.machineIds.includes(m.id) && o.active).map((o) => o.name);
+            const nOps = data.operators.filter((o) => o.machineIds.includes(m.id) && o.active).length;
             return (
-              <div key={m.id} className={cx('card p-3.5', !m.active && 'opacity-60')}>
-                <button className="w-full text-left" onClick={() => nav(`/machines/${m.id}`)}>
+              <div key={m.id} className={cx('card p-3.5 min-w-0', !m.active && 'opacity-60')}>
+                <button className="w-full min-w-0 block text-left" onClick={() => nav(`/machines/${m.id}`)}>
                   <div className="flex justify-between gap-2">
-                    <div className="font-bold truncate">{m.code && <span className="text-slate-500 mr-1">{m.code}</span>}{m.name}</div>
+                    <div className="font-bold truncate min-w-0">{m.code && <span className="text-slate-500 mr-1">{m.code}</span>}{m.name}</div>
                     <span className="font-extrabold tabular-nums text-amber-600 shrink-0" title="Écarts (tout l'historique)">{counts.get(m.id) ?? 0}</span>
                   </div>
                   <div className="text-xs text-slate-500 mt-0.5">{[m.type, zoneName(m.zoneId) ?? 'Sans zone'].join(' · ')}{!m.active && ' · INACTIVE'}</div>
-                  <div className="text-xs text-slate-500 mt-0.5 truncate">Opérateur(s) : {ops.join(', ') || '—'}</div>
+                  <div className="text-xs text-slate-500 mt-0.5" data-testid="machine-ops-count">{nOps ? `${nOps} opérateur${nOps > 1 ? 's' : ''}` : 'Aucun opérateur'} · voir la machine</div>
                 </button>
                 {admin && <div className="flex gap-1.5 mt-2.5">
                   <button className="btn-secondary !min-h-[40px] flex-1 text-sm" onClick={() => setEdit(m)}><Pencil size={16} />Modifier</button>

@@ -48,10 +48,10 @@ export default function Operateurs() {
         <select className="input !py-2.5" value={zone} onChange={(e) => setZone(e.target.value)} aria-label="Zone"><option value="">Toutes zones</option>{data.zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</select>
       </div>
       {data.operators.length === 0 ? <Empty icon={<Users size={40} />} title="Aucun opérateur" text="Ajoutez les opérateurs de votre équipe pour les sélectionner rapidement pendant la tour." action={canAdd && <button className="btn-primary" onClick={() => setEdit(null)}><Plus size={18} />Ajouter un opérateur</button>} /> : (
-        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2.5" data-testid="operator-list">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5" data-testid="operator-list">
           {list.map((o) => (
-            <div key={o.id} className={cx('card p-3.5', !o.active && 'opacity-60')}>
-              <button className="w-full text-left" onClick={() => nav(`/operateurs/${o.id}`)}>
+            <div key={o.id} className={cx('card p-3.5 min-w-0', !o.active && 'opacity-60')}>
+              <button className="w-full min-w-0 block text-left" onClick={() => nav(`/operateurs/${o.id}`)}>
                 <div className="flex justify-between gap-2">
                   <div className="font-bold truncate">{o.name}{o.matricule && <span className="text-xs text-slate-500 font-medium"> · {o.matricule}</span>}</div>
                   <span className="font-extrabold tabular-nums text-amber-600 shrink-0">{counts.get(o.id) ?? 0}</span>
