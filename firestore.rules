@@ -1,0 +1,119 @@
+rules_version = '2';
+// Règles de sécurité Firestore de « IMACAB Gemba Walk ».
+// À coller dans la console Firebase : Firestore Database > Règles > Publier.
+// - un agent 5S lit et écrit seulement les zones de son compte ;
+// - il modifie ou supprime seulement les écarts qu'il a saisis, et peut solder tout écart de ses zones ;
+// - l'administrateur voit tout, gère zones, machines, opérateurs, catégories, postes et comptes.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function profPath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function prof() { return get(profPath()).data; }
+    function active() { return signedIn() && exists(profPath()) && prof().get('actif', true) == true; }
+    function admin() { return active() && prof().get('role', '') == 'admin'; }
+    function inZone(z) { return active() && (prof().get('role', '') == 'admin' || z in prof().get('zones', [])); }
+    function setupPath() { return /databases/$(database)/documents/config/setup; }
+    function d() { return request.resource.data; }
+    // Chaque écriture porte l'heure du serveur (syncAt) et son auteur (by) : base de la synchronisation des appareils
+    function meta() { return d().get('syncAt', null) == request.time && d().get('by', '') == request.auth.uid && d().size() <= 50; }
+    function notDeleted() { return d().get('deleted', false) == false; }
+    function zoneOk(z) { return (z == '_none' && d().get('zoneId', null) == null) || d().get('zoneId', null) == z; }
+    function sameAuthor() { return d().get('createdBy', null) == resource.data.get('createdBy', null); }
+    function isAuthor() { return resource.data.get('createdBy', null) == request.auth.uid; }
+    function shortStr(k, n) { return !(k in d()) || d()[k] == null || (d()[k] is string && d()[k].size() <= n); }
+
+    // Première installation : le premier compte devient administrateur (une seule fois).
+    match /config/setup {
+      allow read: if true;
+      allow create: if signedIn()
+        && d().keys().hasOnly(['owner', 'at'])
+        && d().owner == request.auth.uid
+        && getAfter(profPath()).data.role == 'admin';
+    }
+
+    // Comptes : nom, identifiant, rôle, zones, actif.
+    function validUser() {
+      return d().keys().hasOnly(['name', 'identifiant', 'role', 'zones', 'actif', 'createdAt'])
+        && d().name is string && d().name.size() <= 80
+        && d().identifiant is string && d().identifiant.size() <= 40
+        && d().role in ['admin', 'agent']
+        && d().zones is list && d().zones.size() <= 30
+        && d().actif is bool;
+    }
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || admin());
+      allow list: if admin();
+      allow create: if validUser() && (admin()
+        || (signedIn() && request.auth.uid == uid && d().role == 'admin'
+            && !exists(setupPath()) && getAfter(setupPath()).data.owner == uid));
+      allow update: if admin() && validUser();
+      allow delete: if admin() && uid != request.auth.uid;
+
+      // Tours de ligne (date + poste) : propres à chaque compte.
+      match /rounds/{rid} {
+        allow read: if active() && request.auth.uid == uid;
+        allow create, update: if active() && request.auth.uid == uid && meta();
+      }
+    }
+
+    // Référentiels : lus par tout compte actif, modifiés par l'administrateur.
+    match /zones/{z} {
+      allow read: if active();
+      allow create, update: if admin() && meta() && shortStr('name', 120);
+    }
+    match /machines/{id} {
+      allow read: if active();
+      allow create, update: if admin() && meta() && shortStr('name', 120) && shortStr('code', 60);
+    }
+    match /operators/{id} {
+      allow read: if active();
+      allow create, update: if admin() && meta() && shortStr('name', 120)
+        && (!('machineIds' in d()) || (d().machineIds is list && d().machineIds.size() <= 200));
+    }
+    match /categories/{id} {
+      allow read: if active();
+      allow create, update: if admin() && meta() && shortStr('name', 80);
+    }
+    match /settings/{key} {
+      allow read: if active();
+      allow create, update: if admin() && meta();
+    }
+
+    // Inspections d'une zone (une fiche par date, poste et machine, partagée par les agents de la zone).
+    match /zones/{z}/inspections/{id} {
+      allow read: if inZone(z);
+      allow create: if inZone(z) && zoneOk(z) && meta() && notDeleted()
+        && (admin() || d().get('createdBy', null) == request.auth.uid);
+      allow update: if inZone(z) && zoneOk(z) && meta() && sameAuthor()
+        && (notDeleted() || admin() || isAuthor());
+    }
+
+    // Écarts d'une zone.
+    function validDev() {
+      return shortStr('title', 300) && shortStr('description', 5000) && shortStr('correctiveAction', 5000)
+        && (!('severity' in d()) || d().severity in ['0', '25', '50', '75', '100'])
+        && (!('status' in d()) || d().status in ['ouvert', 'en_cours', 'resolu']);
+    }
+    match /zones/{z}/deviations/{id} {
+      allow read: if inZone(z);
+      allow create: if inZone(z) && zoneOk(z) && meta() && notDeleted() && validDev()
+        && (admin() || d().get('createdBy', null) == request.auth.uid);
+      // Auteur ou administrateur : tout. Autre agent de la zone : solder (statut, action, photo après) ou changer l'opérateur.
+      allow update: if inZone(z) && zoneOk(z) && meta() && validDev() && sameAuthor()
+        && (admin() || isAuthor()
+            || (notDeleted() && d().diff(resource.data).affectedKeys().hasOnly([
+                  'status', 'resolutionDate', 'correctiveAction', 'afterPhotoId', 'updatedBy', 'updatedByName', 'updatedAt',
+                  'operatorId', 'operatorName', 'syncAt', 'by'])));
+    }
+
+    // Photos (avant / après) d'une zone : image JPEG ou PNG en texte, moins de 1 Mo.
+    match /zones/{z}/photos/{pid} {
+      allow read: if inZone(z);
+      allow create: if inZone(z) && zoneOk(z)
+        && d().keys().hasOnly(['id', 'dataUrl', 'createdAt', 'zoneId', 'createdBy'])
+        && d().dataUrl is string && d().dataUrl.size() < 1000000 && d().dataUrl[0:11] == 'data:image/'
+        && (admin() || d().get('createdBy', null) == request.auth.uid);
+      allow delete: if inZone(z) && (admin() || isAuthor());
+    }
+  }
+}

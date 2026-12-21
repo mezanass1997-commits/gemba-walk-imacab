@@ -1,0 +1,13 @@
+node_modules
+dist
+dev-dist
+*.log
+test-results
+tests/e2e/output
+.DS_Store
+*.zip
+firestore-debug.log
+firebase-debug.log
+*-debug.log
+.firebase
+tsconfig.tsbuildinfo

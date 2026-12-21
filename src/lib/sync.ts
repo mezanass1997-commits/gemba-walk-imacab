@@ -1,0 +1,286 @@
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import {
+  collection, deleteDoc, doc, getDoc, onSnapshot, query, serverTimestamp, setDoc, Timestamp, where,
+  type DocumentData, type Firestore, type Unsubscribe
+} from 'firebase/firestore';
+import { db, markRemote, onLocalChange, SYNCED_TABLES, type LocalChange, type SyncedTable } from '../db';
+import type { Deviation, Profile } from '../types';
+import { normalizeSeverity } from './defaults';
+
+/* =====================================================================
+   Synchronisation copie locale (Dexie) ↔ Firestore
+   - Chaque écriture locale part vers Firestore (file d'attente hors ligne gérée par Firebase).
+   - Les modifications des autres appareils arrivent par des écoutes « depuis la dernière synchro »
+     (champ syncAt = heure du serveur) : on ne relit pas toute la base à chaque ouverture.
+   - Une suppression laisse une trace « deleted » pour que les autres appareils la reçoivent.
+   - Les photos ne sont pas copiées d'avance : elles sont lues à la demande puis gardées sur l'appareil.
+   ===================================================================== */
+
+export const NO_ZONE = '_none';
+const REF_TABLES = ['zones', 'machines', 'operators', 'categories', 'settings'] as const;
+const ZONE_TABLES = ['inspections', 'deviations'] as const;
+const MARGIN_MS = 5 * 60 * 1000;
+const zk = (zoneId: string | null | undefined) => zoneId || NO_ZONE;
+
+/* ---------- état visible (indicateur de synchronisation) ---------- */
+export interface SyncState { running: boolean; loaded: boolean; pending: number; error: string | null; }
+let sstate: SyncState = { running: false, loaded: false, pending: 0, error: null };
+const ssubs = new Set<() => void>();
+function setSync(p: Partial<SyncState>) { sstate = { ...sstate, ...p }; ssubs.forEach((f) => f()); }
+export function getSyncState() { return sstate; }
+export function useSyncState(): SyncState {
+  return useSyncExternalStore((cb) => { ssubs.add(cb); return () => { ssubs.delete(cb); }; }, () => sstate, () => sstate);
+}
+type ErrorListener = (msg: string) => void;
+const errorListeners = new Set<ErrorListener>();
+export function onSyncError(fn: ErrorListener) { errorListeners.add(fn); return () => { errorListeners.delete(fn); }; }
+function reportError(msg: string) { setSync({ error: msg }); errorListeners.forEach((f) => f(msg)); }
+
+/* ---------- contexte ---------- */
+let fs: Firestore | null = null;
+let profile: Profile | null = null;
+let refSubs: Unsubscribe[] = [];
+const zoneSubs = new Map<string, Unsubscribe[]>();
+const loadedKeys = new Map<string, boolean>();
+
+const lsKey = (k: string) => `gw-sync:${profile?.uid ?? '-'}:${k}`;
+function getLastSync(k: string): number { try { return Number(localStorage.getItem(lsKey(k)) || 0); } catch { return 0; } }
+function setLastSync(k: string, v: number) { try { localStorage.setItem(lsKey(k), String(v)); } catch { /* */ } }
+function clearLastSync(prefix: string) {
+  try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k?.startsWith(lsKey(prefix))) localStorage.removeItem(k); } } catch { /* */ }
+}
+
+/** Chemin Firestore d'un enregistrement local */
+export function remotePath(table: SyncedTable, key: string, obj: any, uid: string): string {
+  if ((REF_TABLES as readonly string[]).includes(table)) return `${table}/${key}`;
+  if (table === 'rounds') return `users/${uid}/rounds/${key}`;
+  return `zones/${zk(obj?.zoneId)}/${table}/${key}`;
+}
+
+/* ---------- envoi des écritures locales ---------- */
+function push(c: LocalChange) {
+  if (!fs || !profile) return;
+  const ref = doc(fs, remotePath(c.table, c.key, c.obj, profile.uid));
+  const meta = { syncAt: serverTimestamp(), by: profile.uid };
+  let w: Promise<void> | null = null;
+  if (c.table === 'photos') {
+    if (c.op === 'delete') w = deleteDoc(ref);
+    else if (c.op === 'set') w = setDoc(ref, {
+      id: c.key, dataUrl: c.obj.dataUrl, createdAt: c.obj.createdAt, zoneId: c.obj.zoneId ?? null, createdBy: c.obj.createdBy ?? profile.uid
+    });
+  } else if (c.op === 'set') w = setDoc(ref, { ...c.obj, ...meta, deleted: false });
+  else if (c.op === 'update') {
+    const mods: DocumentData = {};
+    for (const [k, v] of Object.entries(c.mods ?? {})) mods[k] = v === undefined ? null : v;
+    w = setDoc(ref, { ...mods, ...meta }, { merge: true });
+  } else w = setDoc(ref, { deleted: true, ...meta }, { merge: true });
+  if (!w) return;
+  setSync({ pending: sstate.pending + 1 });
+  w.then(() => { if (sstate.error) setSync({ error: null }); })
+    .catch((e) => {
+      const code = (e as { code?: string })?.code;
+      // Photo d'un autre agent laissée en place : sans conséquence, pas de message
+      if (c.table === 'photos' && c.op === 'delete') return;
+      if (code === 'permission-denied') reportError(c.op === 'delete' ? 'Suppression refusée : droits insuffisants.' : 'Modification refusée par le serveur : droits insuffisants.');
+      else reportError('Envoi impossible : ' + ((e as Error)?.message ?? 'erreur'));
+    })
+    .finally(() => setSync({ pending: Math.max(0, sstate.pending - 1) }));
+}
+
+/* ---------- réception ---------- */
+const isStr = (v: unknown): v is string => typeof v === 'string';
+const isDate = (v: unknown) => isStr(v) && /^\d{4}-\d{2}-\d{2}$/.test(v);
+/** Contrôle d'un document reçu : une donnée mal formée est ignorée */
+export function sanitize(table: SyncedTable, id: string, raw: DocumentData): any | null {
+  const { syncAt, by, deleted, ...d } = raw; void syncAt; void by; void deleted;
+  if (table === 'settings') return { key: id, value: d.value };
+  const r: any = { ...d, id };
+  switch (table) {
+    case 'zones': return isStr(r.name) ? r : null;
+    case 'machines': return isStr(r.name) ? { code: '', type: 'Autre', description: '', active: true, zoneId: null, ...r } : null;
+    case 'operators': return isStr(r.name) ? { matricule: '', zoneId: null, active: true, ...r, machineIds: Array.isArray(r.machineIds) ? r.machineIds.filter(isStr) : [] } : null;
+    case 'categories': return isStr(r.name) ? { order: 0, active: true, color: '#64748b', key: null, ...r, templates: Array.isArray(r.templates) ? r.templates.filter(isStr) : [] } : null;
+    case 'rounds': return isDate(r.date) && isStr(r.shiftId) ? r : null;
+    case 'inspections': return isDate(r.date) && isStr(r.machineId) ? r : null;
+    case 'deviations': {
+      if (!isDate(r.date) || !isStr(r.machineId) || !isStr(r.categoryId) || !isStr(r.inspectionId) || !isStr(r.title)) return null;
+      return { ...r, severity: normalizeSeverity(r.severity), status: ['ouvert', 'en_cours', 'resolu'].includes(r.status) ? r.status : 'ouvert' };
+    }
+    case 'photos': return isStr(r.dataUrl) && r.dataUrl.startsWith('data:image/') ? r : null;
+  }
+  return null;
+}
+
+async function applyRemote(table: SyncedTable, items: { id: string; data: DocumentData | null }[]) {
+  if (!items.length) return;
+  const t = db.table(table);
+  await db.transaction('rw', t, async (tx) => {
+    markRemote(tx);
+    for (const it of items) {
+      const rec = it.data && !it.data.deleted ? sanitize(table, it.id, it.data) : null;
+      if (rec) await t.put(rec);
+      else await t.delete(it.id);
+    }
+  });
+}
+
+function listen(path: string, table: SyncedTable, key: string, after?: () => void): Unsubscribe {
+  if (!fs) return () => undefined;
+  let unsub: Unsubscribe | null = null;
+  let stopped = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  loadedKeys.set(key, false);
+  const start = () => {
+    if (stopped || !fs) return;
+    const since = getLastSync(key);
+    const col = collection(fs, path);
+    const q = since ? query(col, where('syncAt', '>', Timestamp.fromMillis(since - MARGIN_MS))) : col;
+    unsub = onSnapshot(q, async (snap) => {
+      const changes = snap.docChanges();
+      try {
+        await applyRemote(table, changes.map((ch) => ({ id: ch.doc.id, data: ch.type === 'removed' ? null : ch.doc.data({ serverTimestamps: 'estimate' }) })));
+      } catch (e) { console.error('sync', table, e); }
+      if (!snap.metadata.fromCache) {
+        let max = since;
+        for (const ch of changes) {
+          if (ch.doc.metadata.hasPendingWrites) continue;
+          const ts = ch.doc.get('syncAt');
+          if (ts instanceof Timestamp) max = Math.max(max, ts.toMillis());
+        }
+        if (max > since) setLastSync(key, max);
+        if (sstate.error && !sstate.pending) setSync({ error: null });
+        if (!loadedKeys.get(key)) { loadedKeys.set(key, true); checkLoaded(); }
+      }
+      after?.();
+    }, (err) => {
+      // Écoute refusée ou coupée : nouvel essai un peu plus tard (droits pas encore à jour, réseau…)
+      console.warn('écoute', path, err.code);
+      if (loadedKeys.has(key)) { loadedKeys.set(key, true); checkLoaded(); }
+      if (err.code !== 'permission-denied') reportError('Synchronisation interrompue : ' + err.message);
+      unsub = null;
+      if (!stopped) retry = setTimeout(start, err.code === 'permission-denied' ? 4000 : 10000);
+    });
+  };
+  start();
+  return () => { stopped = true; if (retry) clearTimeout(retry); unsub?.(); };
+}
+function checkLoaded() { const all = [...loadedKeys.values()].every(Boolean); if (all !== sstate.loaded) setSync({ loaded: all }); }
+
+/* ---------- zones écoutées ---------- */
+async function zonesToWatch(): Promise<string[]> {
+  if (!profile) return [];
+  if (profile.role !== 'admin') return [...profile.zones];
+  const ids = (await db.zones.toCollection().primaryKeys()) as string[];
+  return [...ids, NO_ZONE];
+}
+async function refreshZoneListeners() {
+  const zs = await zonesToWatch();
+  for (const [z, uns] of zoneSubs) {
+    if (zs.includes(z)) continue;
+    uns.forEach((u) => u()); zoneSubs.delete(z);
+    for (const t of ZONE_TABLES) loadedKeys.delete(`z:${z}:${t}`);
+    clearLastSync(`z:${z}:`);
+  }
+  for (const z of zs) {
+    if (zoneSubs.has(z)) continue;
+    zoneSubs.set(z, ZONE_TABLES.map((t) => listen(`zones/${z}/${t}`, t, `z:${z}:${t}`)));
+  }
+  if (profile && profile.role !== 'admin') await purgeOutside(new Set(zs));
+  checkLoaded();
+}
+/** Retire de l'appareil les saisies des zones qui ne sont plus celles de l'agent */
+async function purgeOutside(allowed: Set<string>) {
+  await db.transaction('rw', db.inspections, db.deviations, db.photos, async (tx) => {
+    markRemote(tx);
+    for (const t of [db.inspections, db.deviations, db.photos] as const) {
+      const keys = await (t as any).filter((r: { zoneId?: string | null }) => !allowed.has(zk(r.zoneId))).primaryKeys();
+      if (keys.length) await (t as any).bulkDelete(keys);
+    }
+  });
+}
+
+/* ---------- démarrage / arrêt ---------- */
+const OWNER_KEY = 'gw-mirror-owner';
+/** Vide la copie locale (sans rien supprimer dans Firebase) */
+export async function clearMirror() {
+  await db.transaction('rw', SYNCED_TABLES.map((t) => db.table(t)), async (tx) => {
+    markRemote(tx);
+    for (const t of SYNCED_TABLES) await db.table(t).clear();
+  });
+}
+
+export async function startSync(firestore: Firestore, p: Profile) {
+  const restart = !profile || profile.uid !== p.uid || profile.role !== p.role;
+  const zonesChanged = !!profile && profile.zones.join('|') !== p.zones.join('|');
+  fs = firestore; profile = p;
+  if (!restart) { if (zonesChanged) await refreshZoneListeners(); return; }
+  stopListeners();
+  let owner: string | null = null;
+  try { owner = localStorage.getItem(OWNER_KEY); } catch { /* */ }
+  if (owner !== p.uid) {
+    await clearMirror();
+    clearLastSync('');
+    try { localStorage.setItem(OWNER_KEY, p.uid); } catch { /* */ }
+  }
+  onLocalChange(push);
+  setSync({ running: true, loaded: false, error: null });
+  for (const t of REF_TABLES) refSubs.push(listen(t, t, `r:${t}`, t === 'zones' && p.role === 'admin' ? () => { refreshZoneListeners(); } : undefined));
+  refSubs.push(listen(`users/${p.uid}/rounds`, 'rounds', 'u:rounds'));
+  await refreshZoneListeners();
+}
+
+function stopListeners() {
+  refSubs.forEach((u) => u()); refSubs = [];
+  for (const uns of zoneSubs.values()) uns.forEach((u) => u());
+  zoneSubs.clear(); loadedKeys.clear();
+}
+
+/** Déconnexion : arrêt des écoutes ; la copie locale est effacée (appareil partagé) */
+export async function stopSync(opts: { clear: boolean }) {
+  stopListeners();
+  onLocalChange(null);
+  if (opts.clear) {
+    await clearMirror();
+    clearLastSync('');
+    try { localStorage.removeItem(OWNER_KEY); } catch { /* */ }
+  }
+  profile = null;
+  setSync({ running: false, loaded: false, pending: 0, error: null });
+}
+
+/* ---------- photos à la demande ---------- */
+const photoRequests = new Map<string, Promise<string | null>>();
+export async function getPhoto(id: string | null | undefined, zoneId: string | null | undefined): Promise<string | null> {
+  if (!id) return null;
+  const local = await db.photos.get(id);
+  if (local) return local.dataUrl;
+  if (!fs || !profile) return null;
+  if (!photoRequests.has(id)) {
+    photoRequests.set(id, (async () => {
+      try {
+        const s = await getDoc(doc(fs!, `zones/${zk(zoneId)}/photos/${id}`));
+        const rec = s.exists() ? sanitize('photos', id, s.data()) : null;
+        if (!rec) return null;
+        await db.transaction('rw', db.photos, async (tx) => { markRemote(tx); await db.photos.put(rec); });
+        return rec.dataUrl as string;
+      } catch { return null; } finally { photoRequests.delete(id); }
+    })());
+  }
+  return photoRequests.get(id)!;
+}
+/** Photo d'un écart (avant ou après), chargée à la demande */
+export function usePhoto(id: string | null | undefined, zoneId: string | null | undefined): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true; setUrl(null);
+    if (id) getPhoto(id, zoneId).then((u) => { if (alive) setUrl(u); });
+    return () => { alive = false; };
+  }, [id, zoneId]);
+  return url;
+}
+/** Charge sur l'appareil toutes les photos des écarts (avant une sauvegarde complète) */
+export async function fetchPhotos(devs: Deviation[], onProgress?: (done: number, total: number) => void) {
+  const list = devs.flatMap((d) => [d.photoId, d.afterPhotoId].filter(Boolean).map((p) => ({ id: p as string, zoneId: d.zoneId })));
+  let done = 0;
+  for (const p of list) { await getPhoto(p.id, p.zoneId); onProgress?.(++done, list.length); }
+}

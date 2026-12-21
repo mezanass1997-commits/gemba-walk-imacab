@@ -1,1 +1,100 @@
-# gemba-walk-imacab
+# IMACAB Gemba Walk (version en ligne)
+
+Application de tour de ligne (Gemba Walk) pour les agents 5S : inspections par machine et par poste, écarts avec photo avant / après, tableau de bord, historique, rapports Excel et PowerPoint.
+
+- Chaque agent 5S se connecte avec **son identifiant et son mot de passe** et voit **seulement les machines de ses zones**.
+- Un agent modifie ou supprime **seulement les écarts qu'il a saisis**. Il peut **solder** tout écart de ses zones (photo état après, action réalisée).
+- L'**administrateur** voit tout. Il gère les zones, les machines, les opérateurs, les catégories, les postes et les comptes.
+- Marche sur PC (Chrome, Edge), Android (APK ou Chrome) et iPhone (Safari). Tout est enregistré **en ligne** et visible sur tous les appareils. Sans réseau, les saisies restent sur l'appareil et partent dès que la connexion revient.
+
+Le site est publié par **GitHub Pages** (gratuit). Les comptes et les données sont dans un projet **Firebase** gratuit (plan Spark, sans carte bancaire).
+
+---
+
+## 1. Créer le projet Firebase (une seule fois, environ 10 minutes)
+
+1. Va sur <https://console.firebase.google.com> avec ton compte Google, **Créer un projet**, nom `gemba-walk-imacab`. Google Analytics : pas nécessaire.
+2. **Authentication** > **Commencer** > onglet **Sign-in method** > **Adresse e-mail/Mot de passe** > Activer > Enregistrer.
+3. **Firestore Database** > **Créer une base de données** > mode **production** > emplacement en Europe (ex. `eur3` ou `europe-west1`).
+4. Dans Firestore, onglet **Règles** : efface tout, colle le contenu du fichier [`firestore.rules`](firestore.rules), puis **Publier**.
+5. Roue dentée > **Paramètres du projet** > en bas **Vos applications** > icône **Web `</>`** > nom `gemba-walk` > **Enregistrer l'application**. Firebase affiche un bloc `firebaseConfig` : copie ces valeurs dans [`src/firebase-config.ts`](src/firebase-config.ts) (ou envoie-les pour qu'elles soient mises dans le dépôt). Elles ne sont pas secrètes : la sécurité vient des règles de l'étape 4.
+
+## 2. Mettre le site en ligne (GitHub Pages)
+
+1. Sur GitHub, dépôt **gemba-walk-imacab** > **Settings** > **Pages**.
+2. *Source* : **GitHub Actions**.
+3. À chaque modification poussée sur `main`, le site est reconstruit et publié (onglet **Actions**). Adresse : `https://mezanass1997-commits.github.io/gemba-walk-imacab/`.
+
+GitHub Pages gratuit demande un dépôt **public**. Le dépôt ne contient ni données ni noms : tout est dans Firebase, protégé par les règles. La clé de signature de l'APK n'est pas dans ce dépôt.
+
+## 3. Première connexion
+
+1. Ouvre l'adresse du site. L'écran **Première installation** demande ton nom, un identifiant et un mot de passe : c'est le compte **administrateur**. Cet écran n'apparaît qu'une fois.
+2. L'assistant propose ensuite de créer les zones, les machines et les opérateurs. Ou bien : **Paramètres** > **Importer la base (Excel)**.
+3. **Paramètres** > **Comptes des agents 5S** > **Créer un compte agent** : nom, identifiant (ex. `k.nom`), mot de passe, et ses **zones**. Donne-lui son identifiant et son mot de passe ; il peut le changer dans **Paramètres** > **Mon compte**.
+
+## 4. Reprendre les données de l'ancienne version (hors ligne)
+
+- **Sur le téléphone qui a l'ancienne application** : installe le nouvel APK par-dessus (même application). Au premier lancement, un écran **« Données de l'ancienne version trouvées »** propose **Enregistrer une sauvegarde (.json)** : le fichier va dans Téléchargements/IMACAB Gemba Walk. Cet écran reste accessible : **Paramètres** > **Application sur téléphone** > **Récupérer les données de l'ancienne version**.
+- Ou bien, avant de mettre à jour : dans l'ancienne application, **Paramètres** > **Exporter la sauvegarde**.
+- Puis, connecté en **administrateur** : **Paramètres** > **Importer une sauvegarde** > choisir le fichier. Tout est ajouté en ligne, photos comprises, sans rien supprimer. Les écarts importés n'ont pas d'auteur : seul l'administrateur peut les modifier ou les supprimer (les agents peuvent les solder).
+
+## 5. Téléphones
+
+- **Android** : lien de l'APK : `https://mezanass1997-commits.github.io/gemba-walk-imacab/apk/IMACAB-Gemba-Walk.apk` (aussi dans **Paramètres** > **Application sur téléphone**). L'APK ouvre le site : les mises à jour arrivent toutes seules, sans réinstaller. Les rapports sont enregistrés dans Téléchargements/IMACAB Gemba Walk.
+- **iPhone** : ouvrir l'adresse du site dans **Safari** > bouton **Partager** > **Sur l'écran d'accueil** > Ajouter.
+- **PC** : ouvrir l'adresse dans Chrome ou Edge.
+
+Un nouvel APK n'est nécessaire que si l'application Android elle-même change (dossier `android-online` du dépôt privé `tour-de-ligne1`, qui contient la clé de signature).
+
+## 6. Mot de passe oublié, agent qui part
+
+Firebase ne permet pas à l'application de lire ou de changer le mot de passe d'un autre compte. Console Firebase > **Authentication** > **Users** : supprime l'utilisateur, puis recrée le compte dans l'application avec le même identifiant et un nouveau mot de passe. Ses écarts restent.
+
+Bloquer un agent : **Comptes des agents 5S** > crayon > décocher **Compte actif**. Il est déconnecté aussitôt.
+
+## 7. Sécurité (à faire une fois dans la console Firebase, conseillé)
+
+1. Publier les règles de `firestore.rules` chaque fois qu'elles changent (**Firestore Database** > **Règles** > **Publier**).
+2. Après avoir créé ton compte administrateur : **Authentication** > **Paramètres** > **Actions des utilisateurs** : décocher **Activer la création (inscription)** et **Activer la suppression**. Personne ne peut alors créer de compte de l'extérieur. Pour un nouvel agent : **Authentication** > **Utilisateurs** > **Ajouter un utilisateur** (adresse `identifiant@gemba-imacab.example.com` et son mot de passe), puis **Créer le compte** dans l'application avec le même identifiant et le même mot de passe.
+3. Protéger le compte Google (propriétaire du projet Firebase) et le compte GitHub par la **validation en deux étapes**.
+
+Ce que fait l'application : règles Firestore (zone, auteur, taille et forme de chaque donnée, heure du serveur), données reçues contrôlées avant affichage, politique de sécurité de la page (seuls les scripts du site, réseau vers Firebase uniquement), mots de passe de 8 caractères minimum avec lettres et chiffres, option « Rester connecté » à décocher sur un PC partagé, données effacées de l'appareil à la déconnexion.
+
+## 8. Données, limites, coût
+
+- Données dans le projet Firebase (Google Cloud), emplacement choisi à l'étape 1.3. **Vérifie avec le service informatique d'IMACAB** que ces données (noms d'opérateurs, photos) peuvent y être stockées.
+- Plan gratuit Spark : 1 Go de base, 50 000 lectures et 20 000 écritures par jour. Chaque appareil garde une copie locale et ne télécharge que les changements depuis sa dernière ouverture ; les photos (réduites à environ 100 à 300 Ko) ne sont téléchargées que lorsqu'on les regarde. Une équipe de quelques agents reste loin des limites.
+- Sauvegarde : **Paramètres** > **Télécharger une sauvegarde** de temps en temps.
+
+## Organisation du code
+
+| Élément | Rôle |
+|---|---|
+| `src/firebase-config.ts` | configuration du projet Firebase |
+| `src/lib/firebase.ts` | connexion à Firebase, identifiants et mots de passe |
+| `src/lib/auth.ts` | connexion, première installation, comptes des agents |
+| `src/lib/sync.ts` | synchronisation copie locale ↔ Firestore, photos à la demande |
+| `src/db.ts` | copie locale (IndexedDB) ; chaque écriture locale part vers Firestore |
+| `firestore.rules` | règles de sécurité (zones, auteurs, administrateur) |
+| `tests/` | tests unitaires, tests des règles et test de bout en bout (émulateurs Firebase) |
+
+Données Firestore :
+
+- `config/setup` : propriétaire de l'installation (premier compte = administrateur).
+- `users/<uid>` : nom, identifiant, rôle (`admin` ou `agent`), zones, actif ; `users/<uid>/rounds/<id>` : ses tours de ligne.
+- `zones/<id>`, `machines/<id>`, `operators/<id>`, `categories/<id>`, `settings/<clé>` : référentiels.
+- `zones/<zone>/inspections/<id>`, `zones/<zone>/deviations/<id>`, `zones/<zone>/photos/<id>` : saisies et photos de chaque zone.
+
+Chaque document synchronisé porte `syncAt` (heure du serveur), `by` (auteur de l'écriture) et `deleted` (suppression transmise aux autres appareils).
+
+### Commandes
+
+```bash
+npm install
+npm run dev          # développement
+npm test             # tests unitaires
+npm run test:rules   # règles Firestore (émulateur, Java requis)
+npm run test:e2e     # test de bout en bout dans Chromium (émulateurs)
+npm run build        # site dans dist/
+```

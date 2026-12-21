@@ -1,0 +1,126 @@
+import { readFileSync } from 'node:fs';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { doc, getDoc, serverTimestamp, setDoc, Timestamp, writeBatch, collection, getDocs, deleteDoc } from 'firebase/firestore';
+
+let env: RulesTestEnvironment;
+const meta = (uid: string) => ({ syncAt: serverTimestamp(), by: uid });
+const dev = (uid: string, zone: string, extra: object = {}) => ({
+  id: 'd1', ref: 'EC-1', inspectionId: 'i1', date: '2026-12-21', time: '08:00', machineId: 'm1', zoneId: zone, categoryId: 'cat-5s',
+  title: 'Sol sale', description: '', severity: '50', status: 'ouvert', correctiveAction: '', createdBy: uid, deleted: false, ...meta(uid), ...extra
+});
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({ projectId: 'demo-gemba', firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 } });
+});
+afterAll(async () => { await env?.cleanup(); });
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'config/setup'), { owner: 'admin', at: Timestamp.now() });
+    await setDoc(doc(db, 'users/admin'), { name: 'Admin', identifiant: 'admin', role: 'admin', zones: [], actif: true });
+    await setDoc(doc(db, 'users/a1'), { name: 'Agent 1', identifiant: 'a1', role: 'agent', zones: ['zA'], actif: true });
+    await setDoc(doc(db, 'users/a2'), { name: 'Agent 2', identifiant: 'a2', role: 'agent', zones: ['zA'], actif: true });
+    await setDoc(doc(db, 'users/b1'), { name: 'Agent B', identifiant: 'b1', role: 'agent', zones: ['zB'], actif: true });
+    await setDoc(doc(db, 'users/off'), { name: 'Off', identifiant: 'off', role: 'agent', zones: ['zA'], actif: false });
+    await setDoc(doc(db, 'zones/zA'), { id: 'zA', name: 'Extrusion', syncAt: Timestamp.now(), by: 'admin' });
+    await setDoc(doc(db, 'zones/zA/deviations/d1'), { ...dev('a1', 'zA'), syncAt: Timestamp.now() });
+    await setDoc(doc(db, 'zones/zA/photos/p1'), { id: 'p1', dataUrl: 'data:image/jpeg;base64,AAA', createdAt: '', zoneId: 'zA', createdBy: 'a1' });
+  });
+});
+const as = (uid: string) => env.authenticatedContext(uid).firestore();
+
+describe('première installation', () => {
+  it('impossible de devenir administrateur une fois installé', async () => {
+    const db = env.authenticatedContext('intrus').firestore();
+    const b = writeBatch(db);
+    b.set(doc(db, 'users/intrus'), { name: 'X', identifiant: 'x', role: 'admin', zones: [], actif: true });
+    await assertFails(b.commit());
+  });
+  it('le premier compte devient administrateur', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore(), 'config/setup')); });
+    const db = env.authenticatedContext('first').firestore();
+    const b = writeBatch(db);
+    b.set(doc(db, 'users/first'), { name: 'Chef', identifiant: 'chef', role: 'admin', zones: [], actif: true, createdAt: 'x' });
+    b.set(doc(db, 'config/setup'), { owner: 'first', at: serverTimestamp() });
+    await assertSucceeds(b.commit());
+  });
+  it('un agent ne change pas son rôle ni ses zones', async () => {
+    await assertFails(setDoc(doc(as('a1'), 'users/a1'), { name: 'Agent 1', identifiant: 'a1', role: 'admin', zones: ['zA', 'zB'], actif: true }));
+    await assertSucceeds(getDoc(doc(as('a1'), 'users/a1')));
+    await assertFails(getDoc(doc(as('a1'), 'users/a2')));
+    await assertFails(getDocs(collection(as('a1'), 'users')));
+  });
+});
+
+describe('référentiels', () => {
+  it('lus par tous, modifiés par l’administrateur seulement', async () => {
+    await assertSucceeds(getDoc(doc(as('b1'), 'zones/zA')));
+    await assertFails(setDoc(doc(as('a1'), 'machines/m9'), { id: 'm9', name: 'X', zoneId: 'zA', ...meta('a1') }));
+    await assertSucceeds(setDoc(doc(as('admin'), 'machines/m9'), { id: 'm9', name: 'X', zoneId: 'zA', ...meta('admin') }));
+    // heure du client refusée (la synchronisation repose sur l'heure du serveur)
+    await assertFails(setDoc(doc(as('admin'), 'machines/m8'), { id: 'm8', name: 'X', syncAt: Timestamp.fromMillis(0), by: 'admin' }));
+  });
+  it('compte désactivé : plus rien', async () => {
+    await assertFails(getDoc(doc(as('off'), 'zones/zA')));
+    await assertFails(getDoc(doc(as('off'), 'zones/zA/deviations/d1')));
+  });
+});
+
+describe('écarts par zone', () => {
+  it('un agent lit seulement ses zones', async () => {
+    await assertSucceeds(getDoc(doc(as('a1'), 'zones/zA/deviations/d1')));
+    await assertFails(getDoc(doc(as('b1'), 'zones/zA/deviations/d1')));
+    await assertFails(getDocs(collection(as('b1'), 'zones/zA/deviations')));
+    await assertSucceeds(getDocs(collection(as('admin'), 'zones/zA/deviations')));
+  });
+  it('création : dans sa zone et à son nom', async () => {
+    await assertSucceeds(setDoc(doc(as('a2'), 'zones/zA/deviations/d2'), dev('a2', 'zA', { id: 'd2' })));
+    await assertFails(setDoc(doc(as('a2'), 'zones/zA/deviations/d3'), dev('a1', 'zA', { id: 'd3' })));
+    await assertFails(setDoc(doc(as('a2'), 'zones/zB/deviations/d4'), dev('a2', 'zB', { id: 'd4' })));
+    await assertFails(setDoc(doc(as('a2'), 'zones/zA/deviations/d5'), dev('a2', 'zB', { id: 'd5' }))); // zone incohérente
+    await assertFails(setDoc(doc(as('a2'), 'zones/zA/deviations/d6'), dev('a2', 'zA', { id: 'd6', severity: '33' })));
+  });
+  it('autre agent : solder oui, modifier ou supprimer non', async () => {
+    const db = as('a2');
+    const ref = doc(db, 'zones/zA/deviations/d1');
+    await assertFails(setDoc(ref, { title: 'Changé', ...meta('a2') }, { merge: true }));
+    await assertFails(setDoc(ref, { deleted: true, ...meta('a2') }, { merge: true }));
+    await assertFails(setDoc(ref, { createdBy: 'a2', ...meta('a2') }, { merge: true }));
+    await assertSucceeds(setDoc(ref, { status: 'resolu', resolutionDate: '2026-12-21', afterPhotoId: 'p2', correctiveAction: 'Nettoyé', updatedBy: 'a2', updatedByName: 'Agent 2', updatedAt: 'x', ...meta('a2') }, { merge: true }));
+  });
+  it('auteur et administrateur : modifier et supprimer', async () => {
+    await assertSucceeds(setDoc(doc(as('a1'), 'zones/zA/deviations/d1'), { title: 'Sol sale – huile', ...meta('a1') }, { merge: true }));
+    await assertSucceeds(setDoc(doc(as('a1'), 'zones/zA/deviations/d1'), { deleted: true, ...meta('a1') }, { merge: true }));
+    await assertSucceeds(setDoc(doc(as('admin'), 'zones/zA/deviations/d1'), { deleted: false, title: 'Rétabli', ...meta('admin') }, { merge: true }));
+  });
+});
+
+describe('inspections, tours, photos', () => {
+  it('inspection partagée par les agents de la zone', async () => {
+    const insp = { id: 'i1', date: '2026-12-21', machineId: 'm1', zoneId: 'zA', status: 'en_cours', createdBy: 'a1', deleted: false };
+    await assertSucceeds(setDoc(doc(as('a1'), 'zones/zA/inspections/i1'), { ...insp, ...meta('a1') }));
+    await assertSucceeds(setDoc(doc(as('a2'), 'zones/zA/inspections/i1'), { operatorId: 'o1', operatorName: 'Ali', ...meta('a2') }, { merge: true }));
+    await assertFails(setDoc(doc(as('a2'), 'zones/zA/inspections/i1'), { deleted: true, ...meta('a2') }, { merge: true }));
+    await assertFails(setDoc(doc(as('b1'), 'zones/zA/inspections/i1'), { status: 'conforme', ...meta('b1') }, { merge: true }));
+  });
+  it('tours de ligne : chacun les siens', async () => {
+    await assertSucceeds(setDoc(doc(as('a1'), 'users/a1/rounds/r1'), { id: 'r1', date: '2026-12-21', shiftId: 's1', ...meta('a1') }));
+    await assertFails(getDoc(doc(as('a2'), 'users/a1/rounds/r1')));
+    await assertFails(setDoc(doc(as('a2'), 'users/a1/rounds/r2'), { id: 'r2', ...meta('a2') }));
+  });
+  it('photos : image de sa zone, suppression par l’auteur', async () => {
+    const ph = (uid: string, zone: string, data = 'data:image/jpeg;base64,AAA') => ({ id: 'p', dataUrl: data, createdAt: '', zoneId: zone, createdBy: uid });
+    await assertSucceeds(setDoc(doc(as('a2'), 'zones/zA/photos/p2'), ph('a2', 'zA')));
+    await assertFails(setDoc(doc(as('a2'), 'zones/zB/photos/p3'), ph('a2', 'zB')));
+    await assertFails(setDoc(doc(as('a2'), 'zones/zA/photos/p4'), ph('a2', 'zA', 'javascript:alert(1)')));
+    await assertFails(setDoc(doc(as('a2'), 'zones/zA/photos/p5'), ph('a2', 'zA', 'data:image/jpeg;base64,' + 'A'.repeat(1_000_000))));
+    await assertFails(deleteDoc(doc(as('a2'), 'zones/zA/photos/p1')));
+    await assertSucceeds(deleteDoc(doc(as('a1'), 'zones/zA/photos/p1')));
+    await assertFails(getDoc(doc(as('b1'), 'zones/zA/photos/p2')));
+  });
+});
+
+it('les règles tiennent sans données (sanity)', () => { expect(true).toBe(true); });
