@@ -170,8 +170,19 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   ok('KPI réalisation = 60 %', (await page.getByTestId('kpi-completion').textContent()).startsWith('60'));
   const pct5s = (await page.getByTestId('pct-5S').textContent()).replace(/\s/g, ' ');
   ok('% catégorie 5S = 33,3 %', pct5s.includes('33,3'), pct5s);
-  const rankTxt = await page.getByTestId('machine-ranking').textContent();
-  ok('Classement machine : Extrudeuse 1 en tête (66,7 %)', rankTxt.indexOf('Extrudeuse 1') < rankTxt.indexOf('Gaineuse 1') && rankTxt.includes('66,7'));
+  const rankTxt = await page.getByTestId('machine-indicators').textContent();
+  ok('Indicateurs par machine : Extrudeuse 1 en tête (66,7 %)', rankTxt.indexOf('Extrudeuse 1') < rankTxt.indexOf('Gaineuse 1') && rankTxt.includes('66,7'));
+  ok('Indicateurs par machine : toutes les machines, même sans écart (5)', (await page.getByTestId('mi-row').count()) === 5);
+  ok('Pareto par machine : graphique + priorité', await vis(page.getByTestId('pareto-chart').locator('svg')) && (await page.getByTestId('pareto-vital').textContent()).includes('EXT-01'), await page.getByTestId('pareto-vital').textContent());
+  await page.getByTestId('pareto-tabs').getByRole('button', { name: 'Catégories' }).click();
+  ok('Pareto par catégorie', (await page.getByTestId('pareto-vital').textContent()).includes('catégorie'));
+  await page.getByTestId('pareto-tabs').getByRole('button', { name: 'Types' }).click();
+  ok('Pareto par type d’écart', (await page.getByTestId('pareto-vital').textContent()).includes("type(s) d'écart"));
+  await page.getByTestId('pareto').scrollIntoViewIfNeeded();
+  await page.getByTestId('pareto-tabs').getByRole('button', { name: 'Machines' }).click();
+  await page.waitForTimeout(300);
+  await page.getByTestId('pareto').screenshot({ path: path.join(OUT, '09d-pareto.png') });
+  await page.getByTestId('machine-indicators').screenshot({ path: path.join(OUT, '09e-indicateurs.png') });
   const opTxt = await page.getByTestId('operator-ranking').textContent();
   ok('Classement opérateurs avec nombre d’inspections', opTxt.includes('Karim Alaoui') && opTxt.includes('inspection'), opTxt.slice(0, 120));
   await shot('09-dashboard');
@@ -397,6 +408,12 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   ok('Agent Extrusion : seulement les machines de sa zone (4)', a1cards.length === 4 && !a1cards.some((t) => /Armure|TREF/.test(t)), `machines=${a1cards.length}`);
   await A1.p.screenshot({ path: path.join(OUT, '19-agent-tour.png') });
   ok('Agent Extrusion : écarts de sa zone (4)', (await histCount(A1.p)) === 4);
+  await A1.p.goto(URL + '#/'); await A1.p.getByTestId('dash-scope').waitFor();
+  ok('Tableau de bord agent : « Mes zones : Extrusion »', (await A1.p.getByTestId('dash-scope').textContent()).includes('Mes zones : Extrusion'));
+  ok('Tableau de bord agent : indicateurs de ses 4 machines', (await A1.p.getByTestId('mi-row').count()) === 4);
+  ok('Tableau de bord agent : Pareto de sa zone', await vis(A1.p.getByTestId('pareto-chart').locator('svg')));
+  await A1.p.screenshot({ path: path.join(OUT, '19b-agent-dashboard.png'), fullPage: true });
+  await histCount(A1.p);
   await A1.p.getByTestId('deviation-card').filter({ hasText: 'Sol sale – huile au sol' }).click();
   await A1.p.getByTestId('dev-resolve').waitFor();
   ok('Écart saisi par un autre : ni Modifier ni Supprimer, mais Solder', (await A1.p.getByTestId('dev-edit').count()) === 0 && (await A1.p.getByTestId('dev-delete').count()) === 0);
@@ -457,6 +474,13 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   ok('Agent Câblage : aucun écart de l’Extrusion', (await histCount(A3.p)) === 0);
   ok('Agent : pas de gestion des comptes ni des machines', await (async () => { await A3.p.goto(URL + '#/parametres'); await A3.p.getByTestId('my-account').waitFor(); return (await A3.p.getByTestId('accounts').count()) === 0 && (await A3.p.getByTestId('open-import').count()) === 0; })());
   ok('Mon compte : zone affichée', (await A3.p.getByTestId('my-zones').textContent()) === 'Câblage');
+  // Périmètre de l'administrateur : vue d'un agent
+  await page.goto(URL + '#/');
+  await page.getByTestId('dash-scope-select').selectOption({ label: 'Agent Trois (Câblage)' });
+  ok('Administrateur : vue de l’agent Câblage (1 machine, 0 écart)', (await page.getByTestId('mi-row').count()) === 1 && (await page.getByTestId('kpi-total').textContent()) === '0');
+  await page.getByTestId('dash-scope-select').selectOption({ label: 'Extrusion' });
+  ok('Administrateur : vue de la zone Extrusion (4 machines)', (await page.getByTestId('mi-row').count()) === 4);
+  await page.getByTestId('dash-scope-select').selectOption('');
   // Désactivation par l'administrateur
   await page.goto(URL + '#/parametres');
   await page.getByRole('button', { name: 'Modifier Agent Trois' }).click();
