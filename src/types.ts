@@ -64,6 +64,9 @@ export interface Inspection {
   operatorId: string | null;
   operatorName: string;
   operatorMatricule: string;
+  /** Plusieurs opérateurs sur la machine (operatorId = le premier, operatorName = tous les noms) */
+  operatorIds?: string[];
+  operatorNames?: string[];
   status: InspectionStatus;
   createdBy?: string | null;
   createdByName?: string;
@@ -86,6 +89,9 @@ export interface Deviation {
   zoneName: string;
   operatorId: string | null;
   operatorName: string;
+  /** Opérateurs de l'inspection : l'écart compte pour chacun d'eux */
+  operatorIds?: string[];
+  operatorNames?: string[];
   categoryId: string;
   categoryName: string;
   categoryKey: CategoryKey;

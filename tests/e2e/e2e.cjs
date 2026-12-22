@@ -136,6 +136,12 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   // Gaineuse : changement d'opérateur pour cette inspection
   await page.getByTestId('machine-card').filter({ hasText: 'Gaineuse 1' }).click();
   await page.getByTestId('sheet-operator').selectOption({ label: 'Karim Alaoui (M003)' });
+  ok('Plusieurs opérateurs : l’affecté + un remplaçant', await vis(page.getByText('2 sélectionnés : Sara Idrissi, Karim Alaoui')));
+  // appuis rapides : ajouter puis retirer un troisième opérateur, le dernier choix est gardé
+  await page.getByTestId('sheet-operator').selectOption({ label: 'Youssef Tazi (M004)' });
+  ok('Trois opérateurs en même temps', await vis(page.getByText('3 sélectionnés : Sara Idrissi, Karim Alaoui, Youssef Tazi')));
+  await shot('06b-plusieurs-operateurs');
+  await page.getByTestId('sheet-operator-extra').getByRole('button', { name: 'Retirer Youssef Tazi' }).click();
   await page.getByTestId('add-deviation').click();
   await page.getByTestId('dev-categories').getByRole('button', { name: 'Déchets' }).click();
   await page.getByTestId('dev-templates').getByRole('button', { name: 'Perte matière' }).click();
@@ -187,6 +193,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await page.getByTestId('pareto').screenshot({ path: path.join(OUT, '09d-pareto.png') });
   await page.getByTestId('machine-indicators').screenshot({ path: path.join(OUT, '09e-indicateurs.png') });
   const opTxt = await page.getByTestId('operator-ranking').textContent();
+  ok('Écart compté pour les 2 opérateurs de la machine, total inchangé (3)', opTxt.includes('Sara Idrissi') && opTxt.includes('Karim Alaoui') && !opTxt.includes('Youssef Tazi') && (await page.getByTestId('kpi-total').textContent()) === '3');
   ok('Classement opérateurs avec nombre d’inspections', opTxt.includes('Karim Alaoui') && opTxt.includes('inspection'), opTxt.slice(0, 120));
   await shot('09-dashboard');
   await page.screenshot({ path: path.join(OUT, '09b-dashboard-full.png'), fullPage: true });
@@ -266,6 +273,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   const ecImgs = ec.getImages();
   const diamRow = ec.getRows(2, 3).find((r) => String(r.getCell(10).value).includes('diamètre')).number;
   const imgAt = (col) => ecImgs.find((im) => Math.floor(im.range.tl.nativeCol) === col);
+  ok('ECARTS : les 2 opérateurs dans la colonne Opérateur', ec.getRows(2, 3).some((r) => r.values.includes('Sara Idrissi, Karim Alaoui')));
   ok('ECARTS : colonne « Image après »', ec.getCell('R1').value === 'Image après');
   ok('ECARTS : photo avant + photo après sur la ligne de l’écart', ecImgs.length === 2 && imgAt(16) && imgAt(17) && Math.floor(imgAt(16).range.tl.nativeRow) === diamRow - 1 && Math.floor(imgAt(17).range.tl.nativeRow) === diamRow - 1, `images=${ecImgs.length}`);
   ok('ECARTS : écart soldé = Soldé', ec.getRow(diamRow).getCell(13).value === 'Soldé' && !ec.getRow(diamRow).getCell(18).value);
@@ -361,6 +369,8 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   ok('Import Excel : opérateurs de la machine proposés', (await page.getByTestId('sheet-operator-buttons').getByRole('button').count()) === 2);
   await page.getByTestId('sheet-operator-buttons').getByRole('button', { name: /TEST\. TROIS/ }).click();
   ok('Sélection opérateur en un clic', await vis(page.getByText('Sélectionné : TEST. TROIS')));
+  await page.getByTestId('sheet-operator-buttons').getByRole('button', { name: /TEST\. UN/ }).click();
+  ok('Deuxième opérateur ajouté d’un appui', await vis(page.getByText('2 sélectionnés : TEST. TROIS, TEST. UN')) && (await page.getByTestId('sheet-operator-buttons').locator('[aria-pressed=true]').count()) === 2);
   await shot('12b-operator-buttons');
   await closeModal();
   await page.goto(URL + '#/operateurs');
@@ -479,7 +489,12 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await A1.p.getByTestId('dev-categories').getByRole('button', { name: '5S' }).click();
   await A1.p.getByTestId('dev-title').fill('Fuite huile EXT-02');
   await A1.p.getByTestId('dev-severity').getByRole('button', { name: '75 %' }).click();
-  await A1.p.getByTestId('dev-photo-input').setInputFiles(path.join(__dirname, '../../public/pwa-192.png'));
+  const gal = A1.p.getByTestId('dev-photo-input-gallery');
+  ok('Photo : bouton Galerie (sans forcer l’appareil photo)', await vis(A1.p.getByTestId('dev-photo-input-gallery-btn')) && (await gal.getAttribute('capture')) === null && (await A1.p.getByTestId('dev-photo-input').getAttribute('capture')) === 'environment');
+  const [chooser] = await Promise.all([A1.p.waitForEvent('filechooser'), A1.p.getByTestId('dev-photo-input-gallery-btn').click()]);
+  await chooser.setFiles(path.join(__dirname, '../../public/pwa-192.png'));
+  ok('Photo choisie dans la galerie : aperçu', await vis(A1.p.getByAltText("Photo de l'écart")));
+  await A1.p.screenshot({ path: path.join(OUT, '19d-photo-galerie.png') });
   await A1.p.waitForTimeout(300);
   await A1.p.getByTestId('dev-save').click();
   await A1.p.waitForTimeout(500);

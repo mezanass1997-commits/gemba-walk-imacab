@@ -1,15 +1,16 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CheckCircle2, Circle, AlertTriangle, Plus, Search, User, Flag, RotateCcw, FileSpreadsheet, Factory, Loader2, ClipboardList } from 'lucide-react';
+import { CheckCircle2, Circle, AlertTriangle, Plus, Search, User, Flag, RotateCcw, FileSpreadsheet, Factory, Loader2, ClipboardList, Check, X } from 'lucide-react';
 import { db } from '../db';
 import { useData, useShifts, currentShift, type AppData } from '../hooks';
 import { Modal, ProgressBar, useConfirm, useToast, Empty, Segmented } from '../components/ui';
 import DeviationForm from '../components/DeviationForm';
 import { DeviationCard, DeviationDetail } from '../components/DeviationViews';
 import { CategoryDonut } from '../components/Charts';
-import { getOrCreateInspection, markCompliant, roundId, setInspectionOperator, setRoundStatus, ensureRound, deleteInspection } from '../lib/repo';
+import { getOrCreateInspection, markCompliant, roundId, setInspectionOperators, setRoundStatus, ensureRound, deleteInspection } from '../lib/repo';
 import { canEditRecord } from '../lib/session';
+import { opIdsOf } from '../lib/operators';
 import { computeStats, EMPTY_FILTERS } from '../lib/stats';
 import type { Deviation, Inspection, Machine, Shift } from '../types';
 import { cx, fmtPct, frDateLong, norm, today } from '../lib/utils';
@@ -48,8 +49,8 @@ export default function Tour() {
   const lastOps = useMemo(() => lastOperatorByMachine(data.inspections, shift?.id ?? '', date), [data.inspections, shift?.id, date]);
   const cardOperator = (m: Machine, i?: Inspection) => {
     if (i?.operatorName) return i.operatorName;
-    const last = lastOps.get(m.id); const lastOp = last && data.operators.find((o) => o.id === last && o.active);
-    if (lastOp) return lastOp.name;
+    const last = (lastOps.get(m.id) ?? []).map((id) => data.operators.find((o) => o.id === id && o.active)?.name).filter(Boolean);
+    if (last.length) return last.join(', ');
     const a = assignedOps(m);
     return a.length === 1 ? a[0].name : a.length ? `${a.length} opérateurs affectés` : '';
   };
@@ -159,49 +160,59 @@ export default function Tour() {
       </>)}
 
       {sheet && shift && (
-        <MachineSheet machineId={sheet} date={date} shift={shift} data={data} inspection={inspByMachine.get(sheet) ?? null} lastOperatorId={lastOps.get(sheet) ?? null} onClose={() => setSheet(null)} />
+        <MachineSheet machineId={sheet} date={date} shift={shift} data={data} inspection={inspByMachine.get(sheet) ?? null} lastOperatorIds={lastOps.get(sheet) ?? []} onClose={() => setSheet(null)} />
       )}
       {summary && shift && <RoundSummary date={date} shift={shift} data={data} onClose={() => setSummary(false)} />}
     </div>
   );
 }
 
-/** Dernier opérateur relevé sur chaque machine pour ce poste (avant la date affichée) */
+/** Derniers opérateurs relevés sur chaque machine pour ce poste (avant la date affichée) */
 function lastOperatorByMachine(insps: Inspection[], shiftId: string, date: string) {
-  const m = new Map<string, { d: string; op: string }>();
+  const m = new Map<string, { d: string; ops: string[] }>();
   for (const i of insps) {
-    if (i.shiftId !== shiftId || i.date >= date || !i.operatorId) continue;
+    if (i.shiftId !== shiftId || i.date >= date || !opIdsOf(i).length) continue;
     const cur = m.get(i.machineId);
-    if (!cur || i.date + i.updatedAt > cur.d) m.set(i.machineId, { d: i.date + i.updatedAt, op: i.operatorId });
+    if (!cur || i.date + i.updatedAt > cur.d) m.set(i.machineId, { d: i.date + i.updatedAt, ops: opIdsOf(i) });
   }
-  return new Map([...m].map(([k, v]) => [k, v.op]));
+  return new Map([...m].map(([k, v]) => [k, v.ops]));
 }
 
-function MachineSheet({ machineId, date, shift, data, inspection, lastOperatorId, onClose }: { machineId: string; date: string; shift: Shift; data: AppData; inspection: Inspection | null; lastOperatorId: string | null; onClose: () => void }) {
+function MachineSheet({ machineId, date, shift, data, inspection, lastOperatorIds, onClose }: { machineId: string; date: string; shift: Shift; data: AppData; inspection: Inspection | null; lastOperatorIds: string[]; onClose: () => void }) {
   const toast = useToast();
   const confirm = useConfirm();
   const m = data.machines.find((x) => x.id === machineId)!;
   const assigned = data.operators.filter((o) => o.active && o.machineIds.includes(m.id));
-  // Pré-sélection : opérateur de l'inspection, sinon celui du même poste la dernière fois, sinon l'unique opérateur affecté
-  const defaultOp = inspection ? inspection.operatorId
-    : (lastOperatorId && data.operators.some((o) => o.id === lastOperatorId && o.active) ? lastOperatorId : assigned.length === 1 ? assigned[0].id : null);
-  const [opId, setOpId] = useState<string | null>(defaultOp);
+  // Pré-sélection : opérateurs de l'inspection, sinon ceux du même poste la dernière fois, sinon l'unique opérateur affecté
+  const [opIds, setOpIds] = useState<string[]>(() => {
+    if (inspection) return opIdsOf(inspection);
+    const last = lastOperatorIds.filter((id) => data.operators.some((o) => o.id === id && o.active));
+    return last.length ? last : assigned.length === 1 ? [assigned[0].id] : [];
+  });
   const [form, setForm] = useState<Inspection | null>(null);
   const [detail, setDetail] = useState<Deviation | null>(null);
   const devs = data.deviations.filter((d) => inspection && d.inspectionId === inspection.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const ops = data.operators.filter((o) => o.active || o.id === opId);
+  const ops = data.operators.filter((o) => o.active || opIds.includes(o.id));
   const onMachine = ops.filter((o) => o.machineIds.includes(m.id));
   const others = ops.filter((o) => !o.machineIds.includes(m.id));
+  const nameOf = (id: string) => data.operators.find((o) => o.id === id)?.name ?? inspection?.operatorNames?.[inspection.operatorIds?.indexOf(id) ?? -1] ?? '';
   const catColor = (id: string) => data.categories.find((c) => c.id === id)?.color;
 
-  async function changeOp(id: string) {
-    const v = id || null; setOpId(v);
-    if (inspection) await setInspectionOperator(inspection.id, v);
-    else await getOrCreateInspection(date, shift, m, v);
+  // Un ou plusieurs opérateurs sur la machine : chaque appui ajoute ou retire l'opérateur.
+  // Les enregistrements se suivent (appuis rapides) : le dernier choix est toujours celui qui reste.
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+  function toggleOp(id: string) {
+    const next = opIds.includes(id) ? opIds.filter((x) => x !== id) : [...opIds, id];
+    setOpIds(next);
+    saving.current = saving.current.catch(() => undefined).then(async () => {
+      const i = await getOrCreateInspection(date, shift, m, next);
+      await setInspectionOperators(i.id, next);
+    }).catch((e) => toast((e as Error).message || 'Erreur lors de l’enregistrement', 'error'));
   }
-  async function addDeviation() { setForm(await getOrCreateInspection(date, shift, m, opId)); }
+  async function addDeviation() { await saving.current; setForm(await getOrCreateInspection(date, shift, m, opIds)); }
   async function compliant() {
-    const i = await getOrCreateInspection(date, shift, m, opId);
+    await saving.current;
+    const i = await getOrCreateInspection(date, shift, m, opIds);
     await markCompliant(i.id); toast(`${m.name} : conforme`); onClose();
   }
   async function resetInspection() {
@@ -219,23 +230,33 @@ function MachineSheet({ machineId, date, shift, data, inspection, lastOperatorId
           {devs.length === 0 && inspection?.status !== 'conforme' && <button className="btn-success w-full" onClick={compliant} data-testid="mark-compliant"><CheckCircle2 size={20} />Conforme – aucun écart</button>}
         </div>}>
         <div className="mb-4">
-          <span className="label">Opérateur sur la machine</span>
+          <span className="label">Opérateurs sur la machine <span className="font-medium text-slate-500">(un ou plusieurs)</span></span>
           {onMachine.length > 0 && (
             <div className="grid grid-cols-2 gap-2 mb-2" data-testid="sheet-operator-buttons">
               {onMachine.map((o) => (
-                <button type="button" key={o.id} onClick={() => changeOp(opId === o.id ? '' : o.id)}
-                  className={cx('min-h-[52px] rounded-xl border-2 px-3 py-1.5 text-left transition', opId === o.id ? 'bg-brand-600 border-brand-600 text-white' : 'border-slate-200 dark:border-ink-700 bg-white dark:bg-ink-850')}>
-                  <div className="font-bold text-sm leading-tight">{o.name}</div>
-                  {o.matricule && <div className={cx('text-xs', opId === o.id ? 'text-brand-100' : 'text-slate-500')}>Mat. {o.matricule}</div>}
+                <button type="button" key={o.id} onClick={() => toggleOp(o.id)} aria-pressed={opIds.includes(o.id)}
+                  className={cx('min-h-[52px] rounded-xl border-2 px-3 py-1.5 text-left transition flex items-center gap-2', opIds.includes(o.id) ? 'bg-brand-600 border-brand-600 text-white' : 'border-slate-200 dark:border-ink-700 bg-white dark:bg-ink-850')}>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-bold text-sm leading-tight">{o.name}</div>
+                    {o.matricule && <div className={cx('text-xs', opIds.includes(o.id) ? 'text-brand-100' : 'text-slate-500')}>Mat. {o.matricule}</div>}
+                  </div>
+                  {opIds.includes(o.id) && <Check size={18} className="shrink-0" />}
                 </button>
               ))}
             </div>
           )}
-          <select className={cx('input', opId && others.some((o) => o.id === opId) && '!border-brand-600 !border-2 font-semibold')} value={opId && others.some((o) => o.id === opId) ? opId : ''} onChange={(e) => changeOp(e.target.value)} data-testid="sheet-operator" aria-label="Autre opérateur">
-            <option value="">{onMachine.length ? 'Autre opérateur (remplaçant)…' : '— Choisir l’opérateur —'}</option>
-            {others.map((o) => <option key={o.id} value={o.id}>{o.name}{o.matricule ? ` (${o.matricule})` : ''}</option>)}
+          {opIds.some((id) => !onMachine.some((o) => o.id === id)) && (
+            <div className="flex flex-wrap gap-1.5 mb-2" data-testid="sheet-operator-extra">
+              {opIds.filter((id) => !onMachine.some((o) => o.id === id)).map((id) => (
+                <button type="button" key={id} className="chip-on !min-h-[40px]" onClick={() => toggleOp(id)} aria-label={`Retirer ${nameOf(id)}`}>{nameOf(id)}<X size={16} /></button>
+              ))}
+            </div>
+          )}
+          <select className="input" value="" onChange={(e) => e.target.value && toggleOp(e.target.value)} data-testid="sheet-operator" aria-label="Autre opérateur">
+            <option value="">{onMachine.length ? '+ Autre opérateur (remplaçant)…' : '+ Choisir un opérateur'}</option>
+            {others.filter((o) => !opIds.includes(o.id)).map((o) => <option key={o.id} value={o.id}>{o.name}{o.matricule ? ` (${o.matricule})` : ''}</option>)}
           </select>
-          <span className="block text-xs text-slate-500 mt-1">{opId ? `Sélectionné : ${data.operators.find((o) => o.id === opId)?.name ?? ''} · ` : 'Aucun opérateur sélectionné · '}modifie uniquement cette inspection.</span>
+          <span className="block text-xs text-slate-500 mt-1.5" data-testid="sheet-operator-sel">{opIds.length ? <><b className="text-slate-700 dark:text-slate-200">{opIds.length > 1 ? `${opIds.length} sélectionnés : ` : 'Sélectionné : '}{opIds.map(nameOf).filter(Boolean).join(', ')}</b>{opIds.length > 1 && ' · les écarts comptent pour chacun'}</> : 'Aucun opérateur sélectionné. Touchez un ou plusieurs noms.'}</span>
         </div>
 
         {inspection?.status === 'conforme' && (

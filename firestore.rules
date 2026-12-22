@@ -112,7 +112,7 @@ service cloud.firestore {
         && (admin() || isAuthor()
             || (notDeleted() && d().diff(resource.data).affectedKeys().hasOnly([
                   'status', 'resolutionDate', 'correctiveAction', 'afterPhotoId', 'updatedBy', 'updatedByName', 'updatedAt',
-                  'operatorId', 'operatorName', 'syncAt', 'by'])));
+                  'operatorId', 'operatorName', 'operatorIds', 'operatorNames', 'syncAt', 'by'])));
     }
 
     // Photos (avant / après) d'une zone : image JPEG ou PNG en texte, moins de 1 Mo.

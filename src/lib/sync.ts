@@ -95,6 +95,8 @@ export function sanitize(table: SyncedTable, id: string, raw: DocumentData): any
   const { syncAt, by, deleted, ...d } = raw; void syncAt; void by; void deleted;
   if (table === 'settings') return { key: id, value: d.value };
   const r: any = { ...d, id };
+  // listes d'opérateurs (inspections, écarts) : textes seulement
+  for (const k of ['operatorIds', 'operatorNames']) if (k in r) r[k] = Array.isArray(r[k]) ? r[k].filter(isStr) : [];
   switch (table) {
     case 'zones': return isStr(r.name) ? r : null;
     case 'machines': return isStr(r.name) ? { code: '', type: 'Autre', description: '', active: true, zoneId: null, ...r } : null;

@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Pencil, Info, Loader2 } from 'lucide-react';
 import { useData, useShifts, useStoredState } from '../hooks';
 import { canManageOperator } from '../lib/session';
+import { opsOf } from '../lib/operators';
 import { computeStats, EMPTY_FILTERS, type Filters } from '../lib/stats';
 import FilterBar from '../components/FilterBar';
 import { Kpi, Empty } from '../components/ui';
@@ -21,7 +22,7 @@ export default function OperateurDetail() {
   const [edit, setEdit] = useState(false);
   if (data.loading) return <div className="flex justify-center py-20"><Loader2 className="animate-spin" /></div>;
   const o = data.operators.find((x) => x.id === id);
-  const snap = data.inspections.find((i) => i.operatorId === id);
+  const snap = data.inspections.flatMap((i) => opsOf(i)).find((x) => x.id === id);
   if (!o && !snap) return <Empty icon={null} title="Opérateur introuvable" action={<button className="btn-primary" onClick={() => nav('/operateurs')}>Retour</button>} />;
   const s = computeStats(data, { ...filters, operatorId: id }, today());
   const all = computeStats(data, { ...filters, operatorId: '' }, today());
@@ -34,7 +35,7 @@ export default function OperateurDetail() {
       <div className="card p-4 mb-3 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Opérateur{o?.matricule && ` · Matricule ${o.matricule}`}{o && !o.active && ' · inactif'}</div>
-          <h1 className="text-2xl font-extrabold tracking-tight">{o?.name ?? snap?.operatorName}</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">{o?.name ?? snap?.name}</h1>
           <div className="text-sm text-slate-500">Machine(s) : <b>{assigned.length ? assigned.map((m) => m!.name).join(', ') : 'aucune'}</b></div>
         </div>
         {o && canManageOperator(o) && <button className="btn-secondary !px-3 shrink-0" onClick={() => setEdit(true)} aria-label="Modifier"><Pencil size={18} /></button>}

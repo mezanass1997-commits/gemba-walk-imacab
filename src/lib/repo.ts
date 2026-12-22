@@ -2,6 +2,7 @@ import { db } from '../db';
 import type { Category, Deviation, Inspection, Machine, Operator, Round, Shift, Zone } from '../types';
 import { nowISO, today, uid } from './utils';
 import { currentActor } from './session';
+import { opIdsOf, operatorFields } from './operators';
 
 /** Identifiant fixe d'une inspection : deux agents qui ouvrent la même machine au même poste partagent la même fiche */
 export const inspectionId = (date: string, shiftId: string, machineId: string) => `${date}_${shiftId}_${machineId}`.replace(/\//g, '-');
@@ -36,19 +37,25 @@ export async function findInspection(date: string, shiftId: string, machineId: s
   return db.inspections.where('[date+shiftId+machineId]').equals([date, shiftId, machineId]).first();
 }
 
-export async function getOrCreateInspection(date: string, shift: Shift, machine: Machine, operatorId: string | null): Promise<Inspection> {
+/** Opérateurs choisis (un ou plusieurs), dans l'ordre, sans doublon ni opérateur inconnu */
+async function loadOps(ids: string[] | string | null): Promise<Operator[]> {
+  const list = [...new Set(Array.isArray(ids) ? ids : ids ? [ids] : [])];
+  return (await db.operators.bulkGet(list)).filter((o): o is Operator => !!o);
+}
+
+export async function getOrCreateInspection(date: string, shift: Shift, machine: Machine, operatorIds: string[] | string | null): Promise<Inspection> {
   return db.transaction('rw', [db.inspections, db.rounds, db.zones, db.operators], async () => {
     const found = await findInspection(date, shift.id, machine.id);
     if (found) return found;
     const round = await ensureRound(date, shift);
     const zone = machine.zoneId ? await db.zones.get(machine.zoneId) : undefined;
-    const op = operatorId ? await db.operators.get(operatorId) : undefined;
+    const ops = await loadOps(operatorIds);
     const me = currentActor();
     const insp: Inspection = {
       id: inspectionId(date, shift.id, machine.id), ref: await nextRef('INS', date), roundId: round.id, date, shiftId: shift.id, shiftName: shift.name,
       machineId: machine.id, machineCode: machine.code, machineName: machine.name,
       zoneId: machine.zoneId, zoneName: zone?.name ?? '',
-      operatorId: op?.id ?? null, operatorName: op?.name ?? '', operatorMatricule: op?.matricule ?? '',
+      ...operatorFields(ops),
       status: 'en_cours', createdBy: me?.uid ?? null, createdByName: me?.name ?? '', createdAt: nowISO(), updatedAt: nowISO()
     };
     await db.inspections.put(insp);
@@ -56,15 +63,18 @@ export async function getOrCreateInspection(date: string, shift: Shift, machine:
   });
 }
 
-/** Change l'opérateur pour CETTE inspection uniquement (la configuration machine n'est pas modifiée) */
-export async function setInspectionOperator(inspectionId: string, operatorId: string | null) {
-  const op = operatorId ? await db.operators.get(operatorId) : undefined;
-  const patch = { operatorId: op?.id ?? null, operatorName: op?.name ?? '', updatedAt: nowISO() };
+/** Change les opérateurs (un ou plusieurs) pour CETTE inspection et ses écarts (la configuration machine n'est pas modifiée) */
+export async function setInspectionOperators(inspectionId: string, operatorIds: string[]) {
+  const ops = await loadOps(operatorIds);
+  const { operatorMatricule, ...f } = operatorFields(ops);
+  const patch = { ...f, updatedAt: nowISO() };
   await db.transaction('rw', db.inspections, db.deviations, async () => {
-    await db.inspections.update(inspectionId, { ...patch, operatorMatricule: op?.matricule ?? '' });
+    await db.inspections.update(inspectionId, { ...patch, operatorMatricule });
     await db.deviations.where('inspectionId').equals(inspectionId).modify(patch);
   });
 }
+/** Un seul opérateur (ou aucun) */
+export const setInspectionOperator = (inspectionId: string, operatorId: string | null) => setInspectionOperators(inspectionId, operatorId ? [operatorId] : []);
 
 export async function markCompliant(inspectionId: string) {
   const n = await db.deviations.where('inspectionId').equals(inspectionId).count();
@@ -118,6 +128,8 @@ export async function saveDeviation(inspection: Inspection, input: DeviationInpu
         machineId: inspection.machineId, machineCode: inspection.machineCode, machineName: inspection.machineName,
         zoneId: inspection.zoneId, zoneName: inspection.zoneName,
         operatorId: inspection.operatorId, operatorName: inspection.operatorName,
+        operatorIds: inspection.operatorIds ?? (inspection.operatorId ? [inspection.operatorId] : []),
+        operatorNames: inspection.operatorNames ?? (inspection.operatorId ? [inspection.operatorName] : []),
         createdBy: me?.uid ?? null, createdByName: me?.name ?? '', createdAt: nowISO(), ...base
       };
       await db.deviations.add(d);
@@ -193,6 +205,6 @@ export async function deleteZone(id: string) {
 
 /** Historique : nombre d'inspections liées (pour proposer la désactivation plutôt que la suppression) */
 export async function historyCount(kind: 'machine' | 'operator', id: string) {
-  const field = kind === 'machine' ? 'machineId' : 'operatorId';
-  return db.inspections.where(field).equals(id).count();
+  if (kind === 'machine') return db.inspections.where('machineId').equals(id).count();
+  return db.inspections.filter((i) => opIdsOf(i).includes(id)).count();
 }

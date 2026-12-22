@@ -1,6 +1,7 @@
 import type { Category, Deviation, Inspection, Machine, Operator, Severity, DevStatus, CategoryKey } from '../types';
 import { pct, addDays, parseISODate, toISODate } from './utils';
 import { isCritical } from './defaults';
+import { opIdsOf, opsOf } from './operators';
 
 export type Period = 'today' | 'yesterday' | 'week' | 'month' | 'monthpick' | 'custom' | 'all';
 
@@ -56,7 +57,7 @@ export function filterInspections(list: Inspection[], f: Filters, todayStr: stri
     inRange(i.date, r) &&
     (!f.machineId || i.machineId === f.machineId) &&
     (!f.zoneId || i.zoneId === f.zoneId) &&
-    (!f.operatorId || i.operatorId === f.operatorId) &&
+    (!f.operatorId || opIdsOf(i).includes(f.operatorId)) &&
     (!f.shiftId || i.shiftId === f.shiftId));
 }
 
@@ -66,7 +67,7 @@ export function filterDeviations(list: Deviation[], f: Filters, todayStr: string
     inRange(d.date, r) &&
     (!f.machineId || d.machineId === f.machineId) &&
     (!f.zoneId || d.zoneId === f.zoneId) &&
-    (!f.operatorId || d.operatorId === f.operatorId) &&
+    (!f.operatorId || opIdsOf(d).includes(f.operatorId)) &&
     (!f.shiftId || d.shiftId === f.shiftId) &&
     (!f.categoryId || d.categoryId === f.categoryId) &&
     (!f.severity || d.severity === f.severity) &&
@@ -140,8 +141,8 @@ export function computeStats(input: StatsInput, f: Filters, todayStr: string): S
   const inspectedMachines = inspectedIds.size;
 
   const operatorIds = new Set<string>();
-  done.forEach((i) => i.operatorId && operatorIds.add(i.operatorId));
-  devs.forEach((d) => d.operatorId && operatorIds.add(d.operatorId));
+  done.forEach((i) => opIdsOf(i).forEach((id) => operatorIds.add(id)));
+  devs.forEach((d) => opIdsOf(d).forEach((id) => operatorIds.add(id)));
 
   // Catégories
   const catMap = new Map<string, CategoryStat>();
@@ -174,14 +175,14 @@ export function computeStats(input: StatsInput, f: Filters, todayStr: string): S
   for (const i of done) {
     const s = ensureM(i.machineId, i.machineCode, i.machineName, zoneOf(i));
     s.inspections++;
-    if (i.operatorName && !s.operators.includes(i.operatorName)) s.operators.push(i.operatorName);
+    for (const o of opsOf(i)) if (o.name && !s.operators.includes(o.name)) s.operators.push(o.name);
   }
   for (const d of devs) {
     const s = ensureM(d.machineId, d.machineCode, d.machineName, d.zoneName);
     s.total++; s[bucketOf(d.categoryKey)]++;
     if (d.status !== 'resolu') s.open++;
     if (isCritical(d.severity)) s.critical++;
-    if (d.operatorName && !s.operators.includes(d.operatorName)) s.operators.push(d.operatorName);
+    for (const o of opsOf(d)) if (o.name && !s.operators.includes(o.name)) s.operators.push(o.name);
   }
   const byMachine = [...mMap.values()].map((m) => ({ ...m, pct: pct(m.total, total) }))
     .sort((a, b) => b.total - a.total || b.critical - a.critical || a.name.localeCompare(b.name));
@@ -199,13 +200,15 @@ export function computeStats(input: StatsInput, f: Filters, todayStr: string): S
     }
     return s;
   };
-  for (const i of done) {
-    const s = ensureO(i.operatorId, i.operatorName);
+  // Plusieurs opérateurs sur la machine : l'inspection et l'écart comptent pour chacun
+  const refs = (r: Inspection | Deviation) => { const l = opsOf(r); return l.length ? l : [{ id: null, name: '' }]; };
+  for (const i of done) for (const o of refs(i)) {
+    const s = ensureO(o.id, o.name);
     s.inspections++;
     if (!s.machines.includes(i.machineName)) s.machines.push(i.machineName);
   }
-  for (const d of devs) {
-    const s = ensureO(d.operatorId, d.operatorName);
+  for (const d of devs) for (const o of refs(d)) {
+    const s = ensureO(o.id, o.name);
     s.total++; s[bucketOf(d.categoryKey)]++;
     if (d.status !== 'resolu') s.open++;
     if (isCritical(d.severity)) s.critical++;

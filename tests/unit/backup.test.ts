@@ -2,8 +2,9 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { db } from '../../src/db';
 import { buildBackup, restoreBackup, validateBackup, resetAllData } from '../../src/lib/backup';
-import { saveMachine, saveOperator, getOrCreateInspection, saveDeviation, deleteDeviation, deleteInspection, resolveDeviation, setInspectionOperator, markCompliant } from '../../src/lib/repo';
+import { saveMachine, saveOperator, getOrCreateInspection, saveDeviation, deleteDeviation, deleteInspection, resolveDeviation, setInspectionOperator, setInspectionOperators, historyCount, markCompliant } from '../../src/lib/repo';
 import { DEFAULT_SHIFTS } from '../../src/lib/defaults';
+import { computeStats, EMPTY_FILTERS } from '../../src/lib/stats';
 
 beforeEach(async () => { await db.open(); await resetAllData(); });
 
@@ -31,6 +32,37 @@ describe('repository', () => {
     expect((await db.inspections.get(i.id))!.status).toBe('en_cours');
     await markCompliant(i.id);
     expect((await db.inspections.get(i.id))!.status).toBe('conforme');
+  });
+});
+
+describe('plusieurs opérateurs sur une machine', () => {
+  it('l’écart et l’inspection comptent pour chaque opérateur, changement répercuté sur les écarts', async () => {
+    const mid = await saveMachine({ code: 'DEV-01', name: 'Armeuse' });
+    const a = await saveOperator({ name: 'Ali', matricule: '1' }), b = await saveOperator({ name: 'Badr', matricule: '2' }), c = await saveOperator({ name: 'Chafik' });
+    const m = (await db.machines.get(mid))!;
+    const i = await getOrCreateInspection('2026-12-21', DEFAULT_SHIFTS[0], m, [a, b, a]);
+    expect(i.operatorIds).toEqual([a, b]); expect(i.operatorName).toBe('Ali, Badr'); expect(i.operatorId).toBe(a); expect(i.operatorMatricule).toBe('1, 2');
+    const base = { categoryId: 'cat-5s', title: 'Sol sale', description: '', severity: '100' as const, status: 'en_cours' as const, correctiveAction: '', responsible: '', resolutionDate: '', time: '08:00' };
+    const id = await saveDeviation(i, base);
+    expect((await db.deviations.get(id))!.operatorIds).toEqual([a, b]);
+    const st = async (f = {}) => computeStats({ deviations: await db.deviations.toArray(), inspections: await db.inspections.toArray(), machines: await db.machines.toArray(), operators: await db.operators.toArray(), categories: await db.categories.toArray() }, { ...EMPTY_FILTERS, period: 'all', ...f }, '2026-12-21');
+    let s = await st();
+    expect(s.totalDeviations).toBe(1); // un seul écart au total
+    expect(s.byOperator.map((o) => [o.name, o.total, o.inspections, o.critical])).toEqual([['Ali', 1, 1, 1], ['Badr', 1, 1, 1]]);
+    expect(s.operatorsInvolved).toBe(2); expect(s.byMachine[0].operators).toEqual(['Ali', 'Badr']);
+    expect((await st({ operatorId: b })).totalDeviations).toBe(1);
+    expect((await st({ operatorId: c })).totalDeviations).toBe(0);
+    // changement : Badr et Chafik
+    await setInspectionOperators(i.id, [b, c]);
+    expect((await db.deviations.get(id))!.operatorName).toBe('Badr, Chafik');
+    s = await st({ operatorId: a }); expect(s.totalDeviations).toBe(0);
+    expect(await historyCount('operator', c)).toBe(1);
+    // plus aucun opérateur
+    await setInspectionOperators(i.id, []);
+    expect((await st()).byOperator.map((o) => o.name)).toEqual(['Non renseigné']);
+    // ancienne donnée : un seul opérateur, sans liste
+    await db.deviations.update(id, { operatorIds: undefined, operatorNames: undefined, operatorId: c, operatorName: 'Chafik' });
+    expect((await st({ operatorId: c })).totalDeviations).toBe(1);
   });
 });
 

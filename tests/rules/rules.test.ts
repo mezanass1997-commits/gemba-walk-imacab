@@ -111,6 +111,9 @@ describe('écarts par zone', () => {
     await assertFails(setDoc(ref, { createdBy: 'a2', ...meta('a2') }, { merge: true }));
     await assertSucceeds(setDoc(ref, { status: 'resolu', resolutionDate: '2026-12-21', afterPhotoId: 'p2', correctiveAction: 'Nettoyé', updatedBy: 'a2', updatedByName: 'Agent 2', updatedAt: 'x', ...meta('a2') }, { merge: true }));
   });
+  it('autre agent : change les opérateurs de la machine (un ou plusieurs)', async () => {
+    await assertSucceeds(setDoc(doc(as('a2'), 'zones/zA/deviations/d1'), { operatorId: 'o1', operatorName: 'Ali, Badr', operatorIds: ['o1', 'o2'], operatorNames: ['Ali', 'Badr'], updatedAt: 'x', ...meta('a2') }, { merge: true }));
+  });
   it('auteur et administrateur : modifier et supprimer', async () => {
     await assertSucceeds(setDoc(doc(as('a1'), 'zones/zA/deviations/d1'), { title: 'Sol sale – huile', ...meta('a1') }, { merge: true }));
     await assertSucceeds(setDoc(doc(as('a1'), 'zones/zA/deviations/d1'), { deleted: true, ...meta('a1') }, { merge: true }));

@@ -3,6 +3,7 @@ import type { Category, Deviation, Inspection } from '../types';
 import { DeviationCard, DeviationDetail } from './DeviationViews';
 import { frDate } from '../lib/utils';
 import { cx } from '../lib/utils';
+import { opsOf } from '../lib/operators';
 
 export function InspectionHistory({ insps, devs, show }: { insps: Inspection[]; devs: Deviation[]; show: 'operator' | 'machine' }) {
   const [limit, setLimit] = useState(15);
@@ -54,8 +55,13 @@ export function DeviationList({ devs, categories }: { devs: Deviation[]; categor
 
 export function groupAssignments(insps: Inspection[], devs: Deviation[], key: 'operator' | 'machine') {
   const m = new Map<string, { label: string; inspections: number; devs: number }>();
-  const lbl = (x: { operatorName: string; machineName: string }) => key === 'operator' ? (x.operatorName || 'Non renseigné') : x.machineName;
-  insps.filter((i) => i.status !== 'en_cours').forEach((i) => { const l = lbl(i); const r = m.get(l) ?? { label: l, inspections: 0, devs: 0 }; r.inspections++; m.set(l, r); });
-  devs.forEach((d) => { const l = lbl(d); const r = m.get(l) ?? { label: l, inspections: 0, devs: 0 }; r.devs++; m.set(l, r); });
+  // plusieurs opérateurs : une ligne par opérateur
+  const lbls = (x: Inspection | Deviation) => {
+    if (key === 'machine') return [x.machineName];
+    const names = opsOf(x).map((o) => o.name).filter(Boolean);
+    return names.length ? names : ['Non renseigné'];
+  };
+  insps.filter((i) => i.status !== 'en_cours').forEach((i) => lbls(i).forEach((l) => { const r = m.get(l) ?? { label: l, inspections: 0, devs: 0 }; r.inspections++; m.set(l, r); }));
+  devs.forEach((d) => lbls(d).forEach((l) => { const r = m.get(l) ?? { label: l, inspections: 0, devs: 0 }; r.devs++; m.set(l, r); }));
   return [...m.values()].sort((a, b) => b.inspections - a.inspections || b.devs - a.devs);
 }

@@ -8,6 +8,7 @@ import { deleteOperator, historyCount, saveOperator } from '../lib/repo';
 import type { Operator } from '../types';
 import { cx, norm } from '../lib/utils';
 import { canManageOperator, useSession } from '../lib/session';
+import { opIdsOf } from '../lib/operators';
 
 export default function Operateurs() {
   const data = useData();
@@ -24,8 +25,8 @@ export default function Operateurs() {
   const [q, setQ] = useState('');
   const [machine, setMachine] = useState('');
   const [zone, setZone] = useState('');
-  const counts = useMemo(() => { const m = new Map<string, number>(); data.deviations.forEach((d) => d.operatorId && m.set(d.operatorId, (m.get(d.operatorId) ?? 0) + 1)); return m; }, [data.deviations]);
-  const inspCounts = useMemo(() => { const m = new Map<string, number>(); data.inspections.forEach((i) => i.operatorId && i.status !== 'en_cours' && m.set(i.operatorId, (m.get(i.operatorId) ?? 0) + 1)); return m; }, [data.inspections]);
+  const counts = useMemo(() => { const m = new Map<string, number>(); data.deviations.forEach((d) => opIdsOf(d).forEach((id) => m.set(id, (m.get(id) ?? 0) + 1))); return m; }, [data.deviations]);
+  const inspCounts = useMemo(() => { const m = new Map<string, number>(); data.inspections.filter((i) => i.status !== 'en_cours').forEach((i) => opIdsOf(i).forEach((id) => m.set(id, (m.get(id) ?? 0) + 1))); return m; }, [data.inspections]);
   const machineOf = (id: string | null) => data.machines.find((m) => m.id === id);
   const zonesOf = (o: Operator) => new Set([o.zoneId, ...o.machineIds.map((id) => machineOf(id)?.zoneId)].filter(Boolean));
   const list = data.operators.filter((o) => (!machine || o.machineIds.includes(machine)) && (!zone || zonesOf(o).has(zone)) && (!q || norm(`${o.name} ${o.matricule}`).includes(norm(q))));

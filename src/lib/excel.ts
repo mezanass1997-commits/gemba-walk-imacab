@@ -236,7 +236,7 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   r += 1;
   ws.mergeCells(`A${r}:I${r + 1}`);
   const note = ws.getCell(`A${r}`);
-  note.value = "Note : les pourcentages représentent la part des écarts enregistrés sur la période, et non un taux de productivité ou de qualité. Ces statistiques servent au suivi des inspections et à l'amélioration continue ; elles ne constituent pas une base de décision disciplinaire. Comparer en tenant compte du nombre d'inspections.";
+  note.value = "Note : les pourcentages représentent la part des écarts enregistrés sur la période, et non un taux de productivité ou de qualité. Ces statistiques servent au suivi des inspections et à l'amélioration continue ; elles ne constituent pas une base de décision disciplinaire. Comparer en tenant compte du nombre d'inspections. Sur une machine à plusieurs opérateurs, l'écart compte pour chacun : la somme des parts peut dépasser 100 %.";
   note.alignment = { wrapText: true, vertical: 'top' }; note.font = { italic: true, size: 9, color: { argb: 'FF64748B' } };
   ws.getRow(r).height = 24; ws.getRow(r + 1).height = 24;
 

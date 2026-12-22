@@ -74,4 +74,4 @@ export function OperatorRanking({ rows, limit }: { rows: OperatorStat[]; limit?:
   );
 }
 
-export const FAIRNESS_NOTE = "Part des écarts enregistrés (et non un taux de productivité ou de qualité). Outil de suivi et d'amélioration continue — pas une base de décision disciplinaire. Comparez en tenant compte du nombre d'inspections.";
+export const FAIRNESS_NOTE = "Part des écarts enregistrés (et non un taux de productivité ou de qualité). Outil de suivi et d'amélioration continue — pas une base de décision disciplinaire. Comparez en tenant compte du nombre d'inspections. Sur une machine à plusieurs opérateurs, l'écart compte pour chacun : la somme des parts peut dépasser 100 %.";

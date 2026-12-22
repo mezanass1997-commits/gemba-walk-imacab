@@ -37,7 +37,7 @@ export async function inspectionFor(d: Deviation): Promise<Inspection> {
   const i = await db.inspections.get(d.inspectionId);
   if (i) return i;
   return { id: d.inspectionId, ref: '', roundId: '', date: d.date, shiftId: d.shiftId, shiftName: d.shiftName, machineId: d.machineId, machineCode: d.machineCode,
-    machineName: d.machineName, zoneId: d.zoneId, zoneName: d.zoneName, operatorId: d.operatorId, operatorName: d.operatorName, operatorMatricule: '',
+    machineName: d.machineName, zoneId: d.zoneId, zoneName: d.zoneName, operatorId: d.operatorId, operatorName: d.operatorName, operatorMatricule: '', operatorIds: d.operatorIds, operatorNames: d.operatorNames,
     status: 'ecarts', createdAt: d.createdAt, updatedAt: d.updatedAt };
 }
 
@@ -93,7 +93,7 @@ export function DeviationDetail({ d, categories, onClose }: { d: Deviation | nul
           {row('Poste', d.shiftName)}
           {row('Machine', d.machineCode ? `${d.machineCode} – ${d.machineName}` : d.machineName)}
           {row('Zone', d.zoneName)}
-          {row('Opérateur', d.operatorName || '—')}
+          {row((d.operatorIds?.length ?? 0) > 1 ? 'Opérateurs' : 'Opérateur', d.operatorName || '—')}
           {row('Action corrective', d.correctiveAction)}
           {row('Responsable', d.responsible)}
           {row('Soldé le', frDate(d.resolutionDate))}
