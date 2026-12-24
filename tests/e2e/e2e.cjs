@@ -89,6 +89,20 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   // --- Tour de ligne
   await page.goto(URL + '#/tour');
   await page.getByTestId('tour-shift').getByRole('button', { name: 'Matin' }).click();
+  // Participants : saisis avant la première machine
+  await page.getByTestId('participants-edit').click();
+  await page.getByTestId('participant-input').fill('A. Chef – Production, B. Maint – Maintenance');
+  await page.getByTestId('participant-add').click();
+  ok('Participants : deux personnes ajoutées d’un coup', await vis(page.getByTestId('participant-list').getByText('B. Maint – Maintenance')) && (await page.getByTestId('participant-list').getByRole('button').count()) === 2);
+  await page.getByTestId('participant-input').fill('C. Oubli');
+  await page.getByTestId('participants-done').click();
+  await page.getByText('Participants (3)').waitFor({ timeout: 5000 }).catch(() => undefined);
+  ok('Participants : nom tapé sans « Ajouter » gardé', (await page.getByTestId('participants-names').textContent()) === 'A. Chef – Production, B. Maint – Maintenance, C. Oubli');
+  await page.getByTestId('participants-edit').click();
+  await shot('04b-participants');
+  await page.getByRole('button', { name: 'Retirer C. Oubli' }).click();
+  await page.getByTestId('participants-done').click();
+  await page.getByText('Participants (2)').waitFor({ timeout: 5000 }).catch(() => undefined);
   await shot('04-tour-empty');
   await page.getByTestId('machine-card').filter({ hasText: 'Extrudeuse 1' }).click();
   ok('Opérateur pré-sélectionné depuis l’affectation', await vis(page.getByText('Sélectionné : Ali Benali')));
@@ -168,6 +182,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await page.getByTestId('finish-tour').click();
   await confirmOk();
   ok('Résumé de fin de tour', await vis(page.getByText('Résumé de la Tour de Ligne')));
+  ok('Résumé : participants de la tour', (await page.getByTestId('summary-participants').textContent()).includes('A. Chef – Production, B. Maint – Maintenance'));
   await shot('08-summary');
   await closeModal();
 
@@ -269,6 +284,8 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   ok('ECARTS : colonnes « Mois » et « Image écart »', ec.getCell('C1').value === 'Mois' && /^\d{4}-\d{2} \S+$/.test(ec.getCell('C2').value) && ec.getCell('Q1').value === 'Image écart', String(ec.getCell('C2').value));
   const pm = wb.getWorksheet('PAR MOIS');
   ok('PAR MOIS : 1 mois, 3 écarts, 3 inspections', pm.getCell('A2').value === ec.getCell('C2').value && pm.getCell('E2').value === 3 && pm.getCell('B2').value === 3 && pm.getCell('A3').value === 'TOTAL');
+  { const wi = wb.getWorksheet('INSPECTIONS'); const c = wi.getRow(1).values.indexOf('Participants à la tour');
+    ok('INSPECTIONS : participants sur chaque fiche de la tour', c > 0 && [2, 3, 4].every((r) => wi.getRow(r).getCell(c).value === 'A. Chef – Production, B. Maint – Maintenance'), `col=${c}`); }
   ok('INSPECTIONS : colonne « Mois »', wb.getWorksheet('INSPECTIONS').getCell('C1').value === 'Mois');
   const ecImgs = ec.getImages();
   const diamRow = ec.getRows(2, 3).find((r) => String(r.getCell(10).value).includes('diamètre')).number;
@@ -302,7 +319,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   const txt = (i) => (slideTxt[i] || '').replace(/<[^>]+>/g, ' ');
   const find = (t) => slideTxt.findIndex((x, i) => txt(i).includes(t));
   ok('PPT : 8 diapositives (couverture, synthèse, indicateurs, 3 Pareto, à solder, avant/après)', slideFiles.length === 8, `slides=${slideFiles.length}`);
-  ok('PPT : couverture', txt(0).includes('Rapport Gemba Walk'));
+  ok('PPT : couverture avec les participants', txt(0).includes('Rapport Gemba Walk') && txt(0).includes('Participants : ') && txt(0).includes('B. Maint – Maintenance'));
   ok('PPT : synthèse + points clés', txt(1).includes('Synthèse de la période') && txt(1).includes('Points clés') && txt(1).includes('3 écart(s) relevé(s)'));
   const iInd = find('Indicateurs par machine');
   ok('PPT : indicateurs par machine (toutes les machines, même sans écart)', iInd === 2 && txt(iInd).includes('Extrudeuse 2') && txt(iInd).includes('Armure 1 bis') && txt(iInd).includes('% soldés'));
@@ -447,6 +464,22 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await A1.p.goto(URL + '#/tour'); await A1.p.getByTestId('machine-card').first().waitFor();
   const a1cards = await A1.p.getByTestId('machine-card').allTextContents();
   ok('Agent Extrusion : seulement les machines de sa zone (4)', a1cards.length === 4 && !a1cards.some((t) => /Armure|TREF/.test(t)), `machines=${a1cards.length}`);
+  await A1.p.getByTestId('tour-shift').getByRole('button', { name: 'Matin' }).click();
+  ok('Agent de la zone : voit les participants de la tour', await vis(A1.p.getByTestId('participants-names').getByText('A. Chef – Production')));
+  await A1.p.getByTestId('participants-edit').click();
+  await A1.p.getByTestId('participant-known').getByRole('button', { name: 'Agent Un' }).click();
+  await A1.p.getByTestId('participants-done').click();
+  await page.goto(URL + '#/tour'); await page.getByTestId('tour-shift').getByRole('button', { name: 'Matin' }).click();
+  ok('Administrateur : participant ajouté par l’agent reçu en direct', await vis(page.getByTestId('participants-names').getByText('Agent Un'), 15000));
+  // Autre poste : reprendre la dernière tour
+  await A1.p.getByTestId('tour-shift').getByRole('button', { name: 'Nuit' }).click();
+  await A1.p.getByTestId('participants-edit').click();
+  await A1.p.getByTestId('participants-last').click();
+  ok('Reprendre les participants de la dernière tour', await vis(A1.p.getByText('Présents (3)')));
+  for (const n of ['A. Chef – Production', 'B. Maint – Maintenance', 'Agent Un']) await A1.p.getByRole('button', { name: 'Retirer ' + n }).click();
+  await A1.p.getByTestId('participants-done').click();
+  await A1.p.getByTestId('tour-shift').getByRole('button', { name: 'Matin' }).click();
+  ok('Un poste ne change pas l’autre', await vis(A1.p.getByText('Participants (3)')));
   await A1.p.screenshot({ path: path.join(OUT, '19-agent-tour.png') });
   ok('Agent Extrusion : écarts de sa zone (4)', (await histCount(A1.p)) === 4);
   await A1.p.goto(URL + '#/'); await A1.p.getByTestId('dash-scope').waitFor();

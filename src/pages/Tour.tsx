@@ -11,6 +11,8 @@ import { CategoryDonut } from '../components/Charts';
 import { getOrCreateInspection, markCompliant, roundId, setInspectionOperators, setRoundStatus, ensureRound, deleteInspection } from '../lib/repo';
 import { canEditRecord } from '../lib/session';
 import { opIdsOf } from '../lib/operators';
+import { participantsOf } from '../lib/participants';
+import { Participants } from '../components/Participants';
 import { computeStats, EMPTY_FILTERS } from '../lib/stats';
 import type { Deviation, Inspection, Machine, Shift } from '../types';
 import { cx, fmtPct, frDateLong, norm, today } from '../lib/utils';
@@ -77,6 +79,8 @@ export default function Tour() {
         <input type="date" className="input !w-auto !py-2" value={date} max={today()} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Date d'inspection" data-testid="tour-date" />
       </div>
       <div className="mb-3"><Segmented value={shiftId} onChange={setShiftId} options={shifts.map((s) => ({ id: s.id, label: s.name }))} testid="tour-shift" /></div>
+
+      {shift && <Participants key={rid} date={date} shift={shift} insps={insps} all={data.inspections} round={round} />}
 
       <div className="card p-4 mb-3">
         <div className="flex items-end justify-between mb-2">
@@ -279,6 +283,7 @@ function RoundSummary({ date, shift, data, onClose }: { date: string; shift: Shi
   const stats = computeStats(data, { ...EMPTY_FILTERS, period: 'custom', from: date, to: date, shiftId: shift.id }, today());
   const doneIds = new Set(stats.insps.filter((i) => i.status !== 'en_cours').map((i) => i.machineId));
   const missing = data.machines.filter((m) => m.active && !doneIds.has(m.id));
+  const who = participantsOf(stats.insps);
   return (
     <Modal open onClose={onClose} wide title={<>Résumé de la Tour de Ligne<div className="text-sm font-medium text-slate-500 capitalize">{frDateLong(date)} · {shift.name}</div></>}
       footer={<>
@@ -290,6 +295,7 @@ function RoundSummary({ date, shift, data, onClose }: { date: string; shift: Shi
           <div key={k as string} className="rounded-xl bg-slate-100 dark:bg-ink-800 p-3"><div className="text-xs font-bold uppercase text-slate-500">{k}</div><div className="text-2xl font-extrabold tabular-nums">{v}</div></div>
         ))}
       </div>
+      {who.length > 0 && <div className="mb-4 text-sm" data-testid="summary-participants"><span className="section-title">Participants ({who.length})</span><div className="font-semibold mt-1 break-words">{who.join(', ')}</div></div>}
       <div className="section-title mb-2">Répartition par catégorie</div>
       <CategoryDonut data={stats.byCategory} total={stats.totalDeviations} />
       {stats.byMachine.some((m) => m.total > 0) && (<>

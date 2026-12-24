@@ -19,6 +19,17 @@ describe('envoi des écritures locales', () => {
     expect(changes[1].mods).toEqual({ name: 'Extrudeuse 1 bis' });
     expect(changes[1].obj.name).toBe('Extrudeuse 1 bis');
   });
+  it('plusieurs écritures dans une même transaction : envoyées dans l’ordre (création puis modification)', async () => {
+    await db.transaction('rw', db.rounds, db.zones, async () => {
+      await db.rounds.put({ id: 'r1', date: '2026-12-24', shiftId: 's', shiftName: 'Matin', status: 'en_cours', startedAt: '', completedAt: null });
+      await db.transaction('rw', db.zones, async () => { await db.zones.add({ id: 'z1', name: 'Z', createdAt: '' }); });
+      await db.rounds.update('r1', { participants: ['Ali'] });
+      await db.rounds.update('r1', { participants: ['Ali', 'Sara'] });
+    });
+    await flush();
+    expect(changes.map((c) => `${c.table}:${c.op}`)).toEqual(['rounds:set', 'zones:set', 'rounds:update', 'rounds:update']);
+    expect(changes[3].mods).toEqual({ participants: ['Ali', 'Sara'] });
+  });
   it('transaction annulée : rien n’est envoyé', async () => {
     await db.transaction('rw', db.zones, async () => { await db.zones.add({ id: 'z9', name: 'X', createdAt: '' }); throw new Error('stop'); }).catch(() => undefined);
     await flush();

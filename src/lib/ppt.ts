@@ -4,6 +4,7 @@ import { SEVERITIES, isCritical, statusLabel } from './defaults';
 import { frDate, nowTime, today } from './utils';
 import { machineIndicatorRows, paretoItems, type ParetoKind } from './indicators';
 import { pareto } from './pareto';
+import { participantsText } from './participants';
 import type { ExportInput, Thumb } from './excel';
 
 /** Rapport PowerPoint (.pptx) généré sur l'appareil, à partir des mêmes filtres que le rapport Excel */
@@ -101,6 +102,9 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
     s.addText('Rapport Gemba Walk', { x: 0.9, y: 2.75, w: 11.5, h: 1.0, fontFace: FONT, fontSize: 46, bold: true, color: COL.white, margin: 0 });
     s.addText(period, { x: 0.9, y: 3.75, w: 11.5, h: 0.7, fontFace: FONT, fontSize: 28, color: 'C7D2FE', margin: 0 });
     s.addText('Tour de ligne – écarts constatés, actions et résultats', { x: 0.9, y: 4.55, w: 11.5, h: 0.5, fontFace: FONT, fontSize: 16, color: 'E0E7FF', margin: 0 });
+    const who = participantsText(stats.insps);
+    if (who) s.addText([{ text: 'Participants : ', options: { bold: true, color: COL.white } }, { text: who, options: { color: 'E0E7FF' } }],
+      { x: 0.9, y: 5.2, w: 11.5, h: 1.2, fontFace: FONT, fontSize: 15, valign: 'top', margin: 0 });
     s.addText(generated, { x: 0.9, y: 6.6, w: 8, h: 0.4, fontFace: FONT, fontSize: 12, color: 'A5B4FC', margin: 0 });
   }
 

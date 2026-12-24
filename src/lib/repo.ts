@@ -3,6 +3,7 @@ import type { Category, Deviation, Inspection, Machine, Operator, Round, Shift, 
 import { nowISO, today, uid } from './utils';
 import { currentActor } from './session';
 import { opIdsOf, operatorFields } from './operators';
+import { addNames, cleanNames, participantsOf, removeName } from './participants';
 
 /** Identifiant fixe d'une inspection : deux agents qui ouvrent la même machine au même poste partagent la même fiche */
 export const inspectionId = (date: string, shiftId: string, machineId: string) => `${date}_${shiftId}_${machineId}`.replace(/\//g, '-');
@@ -33,6 +34,27 @@ export async function setRoundStatus(id: string, status: Round['status']) {
   await db.rounds.update(id, { status, completedAt: status === 'terminee' ? nowISO() : null });
 }
 
+/** Ajoute ou retire des participants : sur la tour, et sur toutes ses fiches d'inspection visibles par l'utilisateur */
+async function changeParticipants(date: string, shift: Shift, change: (cur: string[] | undefined) => string[]) {
+  await db.transaction('rw', db.rounds, db.inspections, async () => {
+    const r = await ensureRound(date, shift);
+    await db.rounds.update(r.id, { participants: change(r.participants) });
+    const insps = await db.inspections.where('date').equals(date).filter((i) => i.shiftId === shift.id).toArray();
+    for (const i of insps) {
+      const next = change(i.participants);
+      if (next.join('|') !== (i.participants ?? []).join('|')) await db.inspections.update(i.id, { participants: next, updatedAt: nowISO() });
+    }
+  });
+}
+export const addParticipants = (date: string, shift: Shift, names: string[]) => changeParticipants(date, shift, (cur) => addNames(cur, names));
+export const removeParticipant = (date: string, shift: Shift, name: string) => changeParticipants(date, shift, (cur) => removeName(cur, name));
+
+/** Participants d'une tour : ceux notés sur ses fiches, sinon ceux saisis avant la première machine */
+export const tourParticipants = (insps: Inspection[], round: Round | undefined): string[] => {
+  const l = participantsOf(insps);
+  return l.length ? l : cleanNames(round?.participants ?? []);
+};
+
 export async function findInspection(date: string, shiftId: string, machineId: string) {
   return db.inspections.where('[date+shiftId+machineId]').equals([date, shiftId, machineId]).first();
 }
@@ -51,11 +73,13 @@ export async function getOrCreateInspection(date: string, shift: Shift, machine:
     const zone = machine.zoneId ? await db.zones.get(machine.zoneId) : undefined;
     const ops = await loadOps(operatorIds);
     const me = currentActor();
+    // participants déjà notés dans cette zone pour la tour, sinon ceux saisis par l'utilisateur
+    const sameZone = await db.inspections.where('date').equals(date).filter((i) => i.shiftId === shift.id && i.zoneId === machine.zoneId).toArray();
     const insp: Inspection = {
       id: inspectionId(date, shift.id, machine.id), ref: await nextRef('INS', date), roundId: round.id, date, shiftId: shift.id, shiftName: shift.name,
       machineId: machine.id, machineCode: machine.code, machineName: machine.name,
       zoneId: machine.zoneId, zoneName: zone?.name ?? '',
-      ...operatorFields(ops),
+      ...operatorFields(ops), participants: tourParticipants(sameZone, round),
       status: 'en_cours', createdBy: me?.uid ?? null, createdByName: me?.name ?? '', createdAt: nowISO(), updatedAt: nowISO()
     };
     await db.inspections.put(insp);

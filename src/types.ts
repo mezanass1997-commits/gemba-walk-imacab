@@ -47,6 +47,8 @@ export interface Round {           // Une Tour de Ligne = date + poste
   status: 'en_cours' | 'terminee';
   startedAt: string;
   completedAt: string | null;
+  /** Personnes présentes à la tour */
+  participants?: string[];
 }
 
 export interface Inspection {
@@ -68,6 +70,8 @@ export interface Inspection {
   operatorIds?: string[];
   operatorNames?: string[];
   status: InspectionStatus;
+  /** Participants de la tour (date + poste) à laquelle appartient cette fiche */
+  participants?: string[];
   createdBy?: string | null;
   createdByName?: string;
   createdAt: string;

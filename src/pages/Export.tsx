@@ -99,7 +99,7 @@ export default function ExportPage() {
       <div className="card p-4 mt-4 text-sm text-slate-600 dark:text-slate-300" data-testid="ppt-content">
         <div className="font-bold text-slate-900 dark:text-white mb-2 flex items-center gap-2"><Presentation size={18} />Contenu de la présentation</div>
         <ol className="list-decimal pl-5 space-y-1">
-          <li><b>Couverture</b> – logo IMACAB, période et date du rapport.</li>
+          <li><b>Couverture</b> – logo IMACAB, période, participants et date du rapport.</li>
           <li><b>Synthèse</b> – indicateurs clés, répartition par catégorie et points clés calculés automatiquement.</li>
           <li><b>Indicateurs par machine</b> – toutes les machines du périmètre : inspections, écarts, en cours, critiques, % soldés, part du total.</li>
           <li><b>Pareto des écarts</b> – par machine, par catégorie et par type d’écart, avec ce qu’il faut traiter en priorité (règle des 80/20).</li>
@@ -119,7 +119,7 @@ export default function ExportPage() {
           <li><b>OPERATEURS</b> – inspections, écarts par famille, % du total.</li>
           <li><b>STATISTIQUES</b> – synthèse par catégorie (en cours, soldés, critiques).</li>
           <li><b>PAR MOIS</b> – résumé mois par mois : inspections, écarts, critiques, sévérité moyenne, catégories.</li>
-          <li><b>INSPECTIONS</b> – registre des inspections par machine et poste (avec colonne « Mois »).</li>
+          <li><b>INSPECTIONS</b> – registre des inspections par machine et poste (avec colonnes « Mois » et « Participants à la tour »).</li>
         </ol>
       </div>
       )}

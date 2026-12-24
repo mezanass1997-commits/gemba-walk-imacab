@@ -129,6 +129,13 @@ describe('inspections, tours, photos', () => {
     await assertFails(setDoc(doc(as('a2'), 'zones/zA/inspections/i1'), { deleted: true, ...meta('a2') }, { merge: true }));
     await assertFails(setDoc(doc(as('b1'), 'zones/zA/inspections/i1'), { status: 'conforme', ...meta('b1') }, { merge: true }));
   });
+  it('participants : tour de l’agent et fiches de sa zone, pas une autre zone', async () => {
+    const insp = { id: 'i7', date: '2026-12-24', machineId: 'm1', zoneId: 'zA', status: 'en_cours', createdBy: 'a1', deleted: false, participants: ['Ali'] };
+    await assertSucceeds(setDoc(doc(as('a1'), 'users/a1/rounds/r7'), { id: 'r7', date: '2026-12-24', shiftId: 's1', participants: ['Ali'], ...meta('a1') }));
+    await assertSucceeds(setDoc(doc(as('a1'), 'zones/zA/inspections/i7'), { ...insp, ...meta('a1') }));
+    await assertSucceeds(setDoc(doc(as('a2'), 'zones/zA/inspections/i7'), { participants: ['Ali', 'Sara'], updatedAt: 'x', ...meta('a2') }, { merge: true }));
+    await assertFails(setDoc(doc(as('b1'), 'zones/zA/inspections/i7'), { participants: [], ...meta('b1') }, { merge: true }));
+  });
   it('tours de ligne : chacun les siens', async () => {
     await assertSucceeds(setDoc(doc(as('a1'), 'users/a1/rounds/r1'), { id: 'r1', date: '2026-12-21', shiftId: 's1', ...meta('a1') }));
     await assertFails(getDoc(doc(as('a2'), 'users/a1/rounds/r1')));

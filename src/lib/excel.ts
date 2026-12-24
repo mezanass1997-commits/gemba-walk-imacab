@@ -380,10 +380,12 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   const iEnd = writeTable(wi, [
     { header: 'ID inspection', key: 'ref', width: 18 }, { header: 'Date', key: 'date', width: 12, fmt: 'dd/mm/yyyy' }, { header: 'Mois', key: 'mois', width: 17 }, { header: 'Poste', key: 'shiftName', width: 12 },
     { header: 'Machine', key: 'machine', width: 26 }, { header: 'Zone', key: 'zoneName', width: 16 }, { header: 'Opérateur', key: 'operatorName', width: 22 },
-    { header: "Statut d'inspection", key: 'st', width: 18 }, { header: "Nombre d'écarts", key: 'n', width: 14 }
+    { header: "Statut d'inspection", key: 'st', width: 18 }, { header: "Nombre d'écarts", key: 'n', width: 14 },
+    { header: 'Participants à la tour', key: 'participantsTxt', width: 40 }
   ], insps.map((i) => ({
     ...i, date: xlDate(i.date), mois: monthKeyLabel(i.date), machine: i.machineCode ? `${i.machineCode} – ${i.machineName}` : i.machineName,
-    st: i.status === 'conforme' ? 'Conforme' : i.status === 'ecarts' ? 'Avec écarts' : 'En cours', n: devCount.get(i.id) ?? 0
+    st: i.status === 'conforme' ? 'Conforme' : i.status === 'ecarts' ? 'Avec écarts' : 'En cours', n: devCount.get(i.id) ?? 0,
+    participantsTxt: (i.participants ?? []).join(', ')
   })));
   if (insps.length) wi.addConditionalFormatting({ ref: `H2:H${iEnd - 1}`, rules: [
     { type: 'containsText', operator: 'containsText', text: 'Conforme', priority: 1, style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFDCFCE7' } } } } as any,

@@ -56,7 +56,15 @@ export class TdlDB extends Dexie {
       const pk = name === 'settings' ? 'key' : 'id';
       const emit = (tx: Transaction, c: LocalChange) => {
         if (name === 'settings' && LOCAL_SETTINGS.has(c.key)) return;
-        tx.on('complete', () => changeHandler?.(c));
+        // File d'attente par transaction, envoyée dans l'ordre des écritures : Dexie appelle les abonnés
+        // « complete » du dernier au premier, une création suivie d'une modification partirait à l'envers.
+        let root: any = tx;
+        while (root.parent) root = root.parent;
+        if (!root.__changes) {
+          const queue: LocalChange[] = (root.__changes = []);
+          root.on('complete', () => { for (const x of queue) changeHandler?.(x); });
+        }
+        root.__changes.push(c);
       };
       table.hook('creating', function (primKey, obj, tx) {
         if (isRemote(tx) || !changeHandler) return;
