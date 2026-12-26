@@ -6,6 +6,7 @@ import { db } from '../db';
 import { deleteDeviation, resolveDeviation } from '../lib/repo';
 import { getPhoto, usePhoto } from '../lib/sync';
 import { canEditRecord } from '../lib/session';
+import { enteredOn, isHebdo, weekLabel, weekShort } from '../lib/hebdo';
 import { frDate } from '../lib/utils';
 import DeviationForm from './DeviationForm';
 import PhotoPicker from './PhotoPicker';
@@ -24,7 +25,7 @@ export function DeviationCard({ d, color, onOpen, compact }: { d: Deviation; col
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-xs text-slate-500 dark:text-slate-400">
           {!compact && <span className="flex items-center gap-1"><Factory size={13} />{d.machineName}</span>}
           {!compact && d.operatorName && <span className="flex items-center gap-1"><User size={13} />{d.operatorName}</span>}
-          <span className="flex items-center gap-1"><Clock size={13} />{frDate(d.date)} {d.time} · {d.shiftName}</span>
+          <span className="flex items-center gap-1"><Clock size={13} />{isHebdo(d) ? `${weekShort(d.date)} · saisi le ${frDate(enteredOn(d))}` : `${frDate(d.date)} ${d.time} · ${d.shiftName}`}</span>
           <span className="ml-auto"><StatusBadge s={d.status} /></span>
         </div>
       </div>
@@ -89,8 +90,7 @@ export function DeviationDetail({ d, categories, onClose }: { d: Deviation | nul
               <Camera size={18} />Ajouter la photo état après
             </button>
           )}
-          {row('Date', `${frDate(d.date)} à ${d.time}`)}
-          {row('Poste', d.shiftName)}
+          {isHebdo(d) ? <>{row('Tour hebdomadaire', weekLabel(d.date))}{row('Saisi le', `${frDate(enteredOn(d))} à ${d.time}`)}</> : <>{row('Date', `${frDate(d.date)} à ${d.time}`)}{row('Poste', d.shiftName)}</>}
           {row('Machine', d.machineCode ? `${d.machineCode} – ${d.machineName}` : d.machineName)}
           {row('Zone', d.zoneName)}
           {row((d.operatorIds?.length ?? 0) > 1 ? 'Opérateurs' : 'Opérateur', d.operatorName || '—')}

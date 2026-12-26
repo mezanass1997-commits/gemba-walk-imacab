@@ -5,7 +5,7 @@ import { cx, fmtPct } from '../lib/utils';
 import { machineIndicatorRows } from '../lib/indicators';
 
 /** Indicateurs par machine : toutes les machines du périmètre, même sans écart */
-export function MachineIndicators({ s, machines, filters, zoneName }: { s: Stats; machines: Machine[]; filters: Filters; zoneName: (id: string | null) => string }) {
+export function MachineIndicators({ s, machines, filters, zoneName, query = '' }: { query?: string; s: Stats; machines: Machine[]; filters: Filters; zoneName: (id: string | null) => string }) {
   const nav = useNavigate();
   const rows = machineIndicatorRows(s, machines, filters, zoneName);
   if (!rows.length) return <p className="text-sm text-slate-500">Aucune machine dans le périmètre.</p>;
@@ -20,7 +20,7 @@ export function MachineIndicators({ s, machines, filters, zoneName }: { s: Stats
           const solved = r.solved;
           return (
             <li key={r.id} data-testid="mi-row">
-              <button className="w-full text-left px-1 py-2.5 rounded-lg active:bg-slate-50 dark:active:bg-ink-800/50" onClick={() => nav(`/machines/${r.id}`)}>
+              <button className="w-full text-left px-1 py-2.5 rounded-lg active:bg-slate-50 dark:active:bg-ink-800/50" onClick={() => nav(`/machines/${r.id}${query}`)}>
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="font-bold truncate">{r.code && <span className="text-slate-500 font-semibold mr-1">{r.code}</span>}{r.name}</span>
                   <span className="text-xs text-slate-500 shrink-0">{r.zone || 'Sans zone'}</span>
@@ -60,7 +60,7 @@ export function MachineIndicators({ s, machines, filters, zoneName }: { s: Stats
             {rows.map((r) => {
               const solved = r.solved;
               return (
-                <tr key={r.id} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-ink-800/50" onClick={() => nav(`/machines/${r.id}`)}>
+                <tr key={r.id} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-ink-800/50" onClick={() => nav(`/machines/${r.id}${query}`)}>
                   <td className="py-2 pl-4 pr-2">
                     <div className="font-bold">{r.code && <span className="text-slate-500 mr-1 font-semibold">{r.code}</span>}{r.name} <span className="text-xs text-slate-500 font-medium">· {r.zone || 'Sans zone'}</span></div>
                     <div className="max-w-[240px]">{bar(r.total)}</div>

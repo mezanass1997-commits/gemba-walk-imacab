@@ -1,6 +1,7 @@
 import type ExcelJSType from 'exceljs';
 import type { Category, Deviation, Inspection, Machine, Operator, Zone } from '../types';
-import { computeStats, describeRange, resolveRange, monthKeyLabel, type Filters, type Stats } from './stats';
+import { computeStats, describeRange, fileStamp, monthKeyLabel, type Filters, type Stats } from './stats';
+import { enteredOn, weekKey, type TourKind } from './hebdo';
 import { isCritical } from './defaults';
 import { statusLabel, SEVERITIES } from './defaults';
 import { nowTime, today } from './utils';
@@ -108,7 +109,7 @@ export interface ExportInput {
 }
 /** Vignette d'une photo d'écart (JPEG réduit) et ses dimensions */
 export interface Thumb { dataUrl: string; w: number; h: number; }
-export interface ExportOptions { photos?: Map<string, Thumb>; logo?: Thumb | null; }
+export interface ExportOptions { photos?: Map<string, Thumb>; logo?: Thumb | null; /** tour exportée : journalière (défaut) ou hebdomadaire */ kind?: TourKind; }
 
 /** Réduit une image (dataURL) pour l'insérer dans Excel sans alourdir le fichier */
 export async function makeThumb(dataUrl: string, max = 360): Promise<Thumb | null> {
@@ -134,6 +135,12 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   const ExcelJS = (await import('exceljs')).default;
   const todayStr = today();
   const stats = computeStats(input, filters, todayStr);
+  // Tour hebdomadaire : une fiche porte la date du lundi ; colonnes « Semaine du », « Semaine » et « Saisi le »
+  const hebdo = opts.kind === 'hebdo';
+  const groupKey = hebdo ? weekKey : monthKeyLabel;
+  const groupName = hebdo ? 'Semaine' : 'Mois';
+  const dateName = hebdo ? 'Semaine du' : 'Date';
+  const postCol: Col = hebdo ? { header: 'Saisi le', key: 'entered', width: 12, fmt: 'dd/mm/yyyy' } : { header: 'Poste', key: 'shiftName', width: 12 };
   const wb = new ExcelJS.Workbook();
   wb.creator = 'IMACAB Gemba Walk';
   wb.created = new Date();
@@ -144,7 +151,7 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   ws.columns = [{ width: 40 }, { width: 16 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 3 }];
   // En-tête : logo IMACAB + titre
   ws.mergeCells('B1:I1');
-  const t = ws.getCell('B1'); t.value = 'GEMBA WALK – RAPPORT DE PRODUCTION';
+  const t = ws.getCell('B1'); t.value = hebdo ? 'GEMBA WALK – TOUR HEBDOMADAIRE' : 'GEMBA WALK – RAPPORT DE PRODUCTION';
   t.font = { bold: true, size: 18, color: { argb: C.dark } };
   t.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }; ws.getRow(1).height = 48;
   for (let c = 1; c <= 9; c++) ws.getRow(1).getCell(c).border = { bottom: { style: 'thick', color: { argb: 'FFD7141A' } } };
@@ -244,8 +251,8 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   const we = wb.addWorksheet('ECARTS', { views: [{ state: 'frozen', ySplit: 1 }] });
   const devs = [...stats.devs].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const eEnd = writeTable(we, [
-    { header: 'ID', key: 'ref', width: 18 }, { header: 'Date', key: 'date', width: 12, fmt: 'dd/mm/yyyy' }, { header: 'Mois', key: 'mois', width: 17 }, { header: 'Heure', key: 'time', width: 8 },
-    { header: 'Poste', key: 'shiftName', width: 12 }, { header: 'Machine', key: 'machine', width: 24 }, { header: 'Zone', key: 'zoneName', width: 16 },
+    { header: 'ID', key: 'ref', width: 18 }, { header: dateName, key: 'date', width: 12, fmt: 'dd/mm/yyyy' }, { header: groupName, key: 'mois', width: 17 }, { header: 'Heure', key: 'time', width: 8 },
+    postCol, { header: 'Machine', key: 'machine', width: 24 }, { header: 'Zone', key: 'zoneName', width: 16 },
     { header: 'Opérateur', key: 'operatorName', width: 22 }, { header: 'Catégorie', key: 'categoryName', width: 20 }, { header: 'Titre', key: 'title', width: 28 },
     { header: 'Description', key: 'description', width: 40 }, { header: 'Sévérité', key: 'sev', width: 11, fmt: '0%', align: 'center' }, { header: 'Statut', key: 'st', width: 11 },
     { header: 'Action corrective', key: 'correctiveAction', width: 36 }, { header: 'Responsable', key: 'responsible', width: 18 },
@@ -253,7 +260,7 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
     { header: 'Image écart', key: 'img', width: 24, align: 'center' },
     { header: 'Image après', key: 'imgAfter', width: 24, align: 'center' }
   ], devs.map((d) => ({
-    ...d, date: xlDate(d.date), mois: monthKeyLabel(d.date), resolutionDate: xlDate(d.resolutionDate), sev: Number(d.severity) / 100, st: statusLabel(d.status),
+    ...d, date: xlDate(d.date), entered: xlDate(enteredOn(d)), mois: groupKey(d.date), resolutionDate: xlDate(d.resolutionDate), sev: Number(d.severity) / 100, st: statusLabel(d.status),
     machine: d.machineCode ? `${d.machineCode} – ${d.machineName}` : d.machineName,
     img: d.photoId ? (opts.photos?.get(d.photoId) ? '' : 'Photo non disponible') : '—',
     imgAfter: d.afterPhotoId ? (opts.photos?.get(d.afterPhotoId) ? '' : 'Photo non disponible') : '—'
@@ -334,12 +341,12 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   tr.getCell(1).alignment = { horizontal: 'left' }; tr.getCell(3).numFmt = '0.0%';
   dataBar(ws5, 3, 2, sEnd - 1, 'FF2B7DE9', 1);
 
-  /* ===== 6. PAR MOIS ===== */
-  const wmo = wb.addWorksheet('PAR MOIS', { views: [{ state: 'frozen', ySplit: 1, xSplit: 1 }] });
+  /* ===== 6. PAR MOIS (ou PAR SEMAINE) ===== */
+  const wmo = wb.addWorksheet(hebdo ? 'PAR SEMAINE' : 'PAR MOIS', { views: [{ state: 'frozen', ySplit: 1, xSplit: 1 }] });
   type MRow = { inspections: number; machines: Set<string>; conformes: number; total: number; open: number; critical: number; sev: number; cats: Map<string, number> };
   const months = new Map<string, MRow>();
   const mrow = (date: string) => {
-    const k = monthKeyLabel(date);
+    const k = groupKey(date);
     let r = months.get(k);
     if (!r) { r = { inspections: 0, machines: new Set(), conformes: 0, total: 0, open: 0, critical: 0, sev: 0, cats: new Map() }; months.set(k, r); }
     return r;
@@ -354,7 +361,7 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   const catCols = stats.byCategory.filter((c) => c.count > 0);
   const mKeys = [...months.keys()].sort();
   const moEnd = writeTable(wmo, [
-    { header: 'Mois', key: 'mois', width: 18, align: 'left' }, { header: 'Inspections réalisées', key: 'inspections', width: 13 }, { header: 'Machines inspectées', key: 'machines', width: 13 },
+    { header: groupName, key: 'mois', width: 18, align: 'left' }, { header: 'Inspections réalisées', key: 'inspections', width: 13 }, { header: 'Machines inspectées', key: 'machines', width: 13 },
     { header: 'Inspections conformes', key: 'conformes', width: 13 }, { header: 'Total écarts', key: 'total', width: 11 }, { header: 'Écarts en cours', key: 'open', width: 11 },
     { header: 'Écarts soldés', key: 'resolved', width: 11 }, { header: 'Critiques (≥ 75 %)', key: 'critical', width: 12 }, { header: 'Sévérité moyenne', key: 'sev', width: 11, fmt: '0%' },
     ...catCols.map((c) => ({ header: c.name, key: 'c_' + c.id, width: 13 }))
@@ -378,12 +385,12 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   input.deviations.forEach((d) => devCount.set(d.inspectionId, (devCount.get(d.inspectionId) ?? 0) + 1));
   const insps = [...stats.insps].sort((a, b) => a.date.localeCompare(b.date) || a.machineName.localeCompare(b.machineName));
   const iEnd = writeTable(wi, [
-    { header: 'ID inspection', key: 'ref', width: 18 }, { header: 'Date', key: 'date', width: 12, fmt: 'dd/mm/yyyy' }, { header: 'Mois', key: 'mois', width: 17 }, { header: 'Poste', key: 'shiftName', width: 12 },
+    { header: 'ID inspection', key: 'ref', width: 18 }, { header: dateName, key: 'date', width: 12, fmt: 'dd/mm/yyyy' }, { header: groupName, key: 'mois', width: 17 }, postCol,
     { header: 'Machine', key: 'machine', width: 26 }, { header: 'Zone', key: 'zoneName', width: 16 }, { header: 'Opérateur', key: 'operatorName', width: 22 },
     { header: "Statut d'inspection", key: 'st', width: 18 }, { header: "Nombre d'écarts", key: 'n', width: 14 },
     { header: 'Participants à la tour', key: 'participantsTxt', width: 40 }
   ], insps.map((i) => ({
-    ...i, date: xlDate(i.date), mois: monthKeyLabel(i.date), machine: i.machineCode ? `${i.machineCode} – ${i.machineName}` : i.machineName,
+    ...i, date: xlDate(i.date), entered: xlDate(enteredOn(i)), mois: groupKey(i.date), machine: i.machineCode ? `${i.machineCode} – ${i.machineName}` : i.machineName,
     st: i.status === 'conforme' ? 'Conforme' : i.status === 'ecarts' ? 'Avec écarts' : 'En cours', n: devCount.get(i.id) ?? 0,
     participantsTxt: (i.participants ?? []).join(', ')
   })));
@@ -397,7 +404,6 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
 
   const buf = await wb.xlsx.writeBuffer();
   const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  // Nom du fichier : mois exporté (ex. IMACAB_Gemba_Walk_2026-11.xlsx) ou date du jour
-  const monthPart = filters.period === 'monthpick' ? resolveRange(filters, todayStr).from?.slice(0, 7) : null;
-  return { blob, filename: `IMACAB_Gemba_Walk_${monthPart ?? todayStr}.xlsx`, stats };
+  // Nom du fichier : date du jour, mois ou semaine exportés (ex. IMACAB_Gemba_Walk_Hebdo_2026-S52.xlsx)
+  return { blob, filename: `IMACAB_Gemba_Walk_${fileStamp(filters, todayStr, opts.kind)}.xlsx`, stats };
 }

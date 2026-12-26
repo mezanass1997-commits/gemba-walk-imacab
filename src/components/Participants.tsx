@@ -5,10 +5,11 @@ import { addParticipants, removeParticipant, tourParticipants } from '../lib/rep
 import { parseNames, participantsOf, participantStats } from '../lib/participants';
 import { useSession } from '../lib/session';
 import type { Inspection, Round, Shift } from '../types';
-import { cx, frDate, norm } from '../lib/utils';
+import { whenText } from '../lib/hebdo';
+import { cx, norm } from '../lib/utils';
 
 /** Participants de la tour de ligne (date + poste) : liste, et fenêtre pour ajouter ou retirer des personnes */
-export function Participants({ date, shift, insps, all, round }: { date: string; shift: Shift; insps: Inspection[]; all: Inspection[]; round: Round | undefined }) {
+export function Participants({ date, shift, insps, all, people, round }: { date: string; shift: Shift; insps: Inspection[]; all: Inspection[]; /** fiches où chercher les noms déjà connus (toutes les tours) */ people: Inspection[]; round: Round | undefined }) {
   const [open, setOpen] = useState(false);
   const list = tourParticipants(insps, round);
   return (
@@ -21,27 +22,27 @@ export function Participants({ date, shift, insps, all, round }: { date: string;
         </div>
         <button className="btn-secondary !min-h-[44px] !px-3.5 shrink-0" onClick={() => setOpen(true)} data-testid="participants-edit"><UserPlus size={18} />{list.length ? 'Modifier' : 'Ajouter'}</button>
       </div>
-      {open && <ParticipantsModal date={date} shift={shift} list={list} all={all} onClose={() => setOpen(false)} />}
+      {open && <ParticipantsModal date={date} shift={shift} list={list} all={all} people={people} onClose={() => setOpen(false)} />}
     </div>
   );
 }
 
-function ParticipantsModal({ date, shift, list, all, onClose }: { date: string; shift: Shift; list: string[]; all: Inspection[]; onClose: () => void }) {
+function ParticipantsModal({ date, shift, list, all, people, onClose }: { date: string; shift: Shift; list: string[]; all: Inspection[]; people: Inspection[]; onClose: () => void }) {
   const toast = useToast();
   const { profile } = useSession();
   const [text, setText] = useState('');
   const has = (n: string) => list.some((x) => norm(x) === norm(n));
   // Personnes déjà venues (les plus présentes d'abord), précédées de l'utilisateur
   const known = useMemo(() => {
-    const names = participantStats(all).map((p) => p.name);
+    const names = participantStats(people).map((p) => p.name);
     return profile?.name && !names.some((n) => norm(n) === norm(profile.name)) ? [profile.name, ...names] : names;
-  }, [all, profile?.name]);
+  }, [people, profile?.name]);
   // Dernière tour précédente avec des participants
   const last = useMemo(() => {
     const prev = all.filter((i) => (i.participants?.length ?? 0) > 0 && (i.date < date || (i.date === date && i.shiftId !== shift.id)));
     if (!prev.length) return null;
     const ref = prev.reduce((a, b) => (b.date + b.createdAt > a.date + a.createdAt ? b : a));
-    return { date: ref.date, shiftName: ref.shiftName, names: participantsOf(prev.filter((i) => i.date === ref.date && i.shiftId === ref.shiftId)) };
+    return { when: whenText(ref), names: participantsOf(prev.filter((i) => i.date === ref.date && i.shiftId === ref.shiftId)) };
   }, [all, date, shift.id]);
   const missing = last?.names.filter((n) => !has(n)) ?? [];
   const typed = parseNames(text);
@@ -54,7 +55,7 @@ function ParticipantsModal({ date, shift, list, all, onClose }: { date: string; 
   async function done() { await addTyped(); onClose(); } // un nom tapé sans « Ajouter » n'est pas perdu
 
   return (
-    <Modal open onClose={onClose} title={<>Participants de la tour<div className="text-sm font-medium text-slate-500">{frDate(date)} · {shift.name}</div></>}
+    <Modal open onClose={onClose} title={<>Participants de la tour<div className="text-sm font-medium text-slate-500">{whenText({ date, shiftId: shift.id, shiftName: shift.name, createdAt: '' })}</div></>}
       footer={<button className="btn-primary flex-1" onClick={done} data-testid="participants-done"><Check size={18} />Terminé</button>}>
       <div className="space-y-4">
         <form onSubmit={(e) => { e.preventDefault(); addTyped(); }}>
@@ -77,7 +78,7 @@ function ParticipantsModal({ date, shift, list, all, onClose }: { date: string; 
 
         {last && missing.length > 0 && (
           <button type="button" className="btn-secondary w-full !justify-start text-left !py-2" onClick={() => add(missing)} data-testid="participants-last">
-            <History size={18} className="shrink-0" /><span className="min-w-0"><span className="block">Reprendre la dernière tour ({frDate(last.date)} · {last.shiftName})</span><span className="block text-xs font-medium text-slate-500 truncate">{missing.join(', ')}</span></span>
+            <History size={18} className="shrink-0" /><span className="min-w-0"><span className="block">Reprendre la dernière tour ({last.when})</span><span className="block text-xs font-medium text-slate-500 truncate">{missing.join(', ')}</span></span>
           </button>
         )}
 

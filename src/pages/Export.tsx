@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import { FileSpreadsheet, Presentation, Share2, Loader2, Database, CheckCircle2 } from 'lucide-react';
 import { useData, useShifts } from '../hooks';
 import { computeStats, describeRange, EMPTY_FILTERS, type Filters } from '../lib/stats';
-import FilterBar from '../components/FilterBar';
+import FilterBar, { HEBDO_BAR } from '../components/FilterBar';
+import type { TourKind } from '../lib/hebdo';
 import { PageHeader, Segmented, useToast } from '../components/ui';
 import { buildWorkbook, loadLogo, makeThumb, type Thumb } from '../lib/excel';
 import { buildPresentation, pptPhotoIds } from '../lib/ppt';
@@ -11,14 +12,15 @@ import { getPhoto } from '../lib/sync';
 import { downloadBlob, shareBlob, canShareFiles } from '../lib/download';
 import { fmtPct, today } from '../lib/utils';
 
-export default function ExportPage() {
-  const data = useData();
+export default function ExportPage({ kind = 'jour' }: { kind?: TourKind }) {
+  const hebdo = kind === 'hebdo';
+  const data = useData(kind);
   const shifts = useShifts();
   const toast = useToast();
   const [sp] = useSearchParams();
   const preset = sp.get('date');
-  const [scope, setScope] = useState<'all' | 'filtered'>(preset ? 'filtered' : 'all');
-  const [filters, setFilters] = useState<Filters>(preset ? { ...EMPTY_FILTERS, period: 'custom', from: preset, to: preset, shiftId: sp.get('shift') ?? '' } : { ...EMPTY_FILTERS, period: 'monthpick', month: today().slice(0, 7) });
+  const [scope, setScope] = useState<'all' | 'filtered'>(preset || hebdo ? 'filtered' : 'all');
+  const [filters, setFilters] = useState<Filters>(hebdo ? { ...EMPTY_FILTERS, period: 'weekpick', week: sp.get('semaine') ?? '' } : preset ? { ...EMPTY_FILTERS, period: 'custom', from: preset, to: preset, shiftId: sp.get('shift') ?? '' } : { ...EMPTY_FILTERS, period: 'monthpick', month: today().slice(0, 7) });
   const [format, setFormatState] = useState<'xlsx' | 'pptx'>(() => { try { return localStorage.getItem('gw-export-format') === 'pptx' ? 'pptx' : 'xlsx'; } catch { return 'xlsx'; } });
   const setFormat = (f: 'xlsx' | 'pptx') => { setFormatState(f); setLast(null); try { localStorage.setItem('gw-export-format', f); } catch { /* stockage indisponible */ } };
   const [busy, setBusy] = useState(false);
@@ -43,14 +45,14 @@ export default function ExportPage() {
 
   async function exportReport() {
     setBusy(true);
-    const label = scope === 'all' ? 'Toutes les données' : 'Données filtrées';
+    const label = scope === 'all' ? 'Toutes les données' : hebdo ? 'Tour hebdomadaire' : 'Données filtrées';
     try {
       const devs = computeStats(data, eff, today()).devs;
       const logo = await loadLogo();
       const r = format === 'pptx'
-        ? await buildPresentation(data, eff, label, { photos: await loadThumbs(pptPhotoIds(devs), 1200), logo })
+        ? await buildPresentation(data, eff, label, { photos: await loadThumbs(pptPhotoIds(devs), 1200), logo, kind })
         // Photos des écarts exportés (avant + état après)
-        : await buildWorkbook(data, eff, label, { photos: await loadThumbs([...new Set(devs.flatMap((d) => [d.photoId, d.afterPhotoId]).filter(Boolean) as string[])], 360), logo });
+        : await buildWorkbook(data, eff, label, { photos: await loadThumbs([...new Set(devs.flatMap((d) => [d.photoId, d.afterPhotoId]).filter(Boolean) as string[])], 360), logo, kind });
       const where = await downloadBlob(r.blob, r.filename);
       setLast({ blob: r.blob, filename: r.filename, where });
       toast(`${format === 'pptx' ? 'Présentation générée' : 'Rapport généré'} : ${r.filename}`);
@@ -60,15 +62,15 @@ export default function ExportPage() {
 
   return (
     <div>
-      <PageHeader title="Export du rapport" subtitle="Rapport Excel (.xlsx) ou présentation PowerPoint (.pptx) générés à partir des données enregistrées" />
+      <PageHeader title={hebdo ? 'Rapport hebdomadaire' : 'Export du rapport'} subtitle={hebdo ? 'Excel ou PowerPoint, seulement avec la tour hebdomadaire' : 'Rapport Excel (.xlsx) ou présentation PowerPoint (.pptx) de la tour journalière'} />
       <div className="card p-4 mb-3">
         <div className="label">Format du rapport</div>
         <Segmented value={format} onChange={setFormat} options={[{ id: 'xlsx', label: 'Excel' }, { id: 'pptx', label: 'PowerPoint' }]} testid="export-format" />
       </div>
       <div className="card p-4 mb-3">
         <div className="label">Données à exporter</div>
-        <Segmented value={scope} onChange={setScope} options={[{ id: 'all', label: 'Toutes les données' }, { id: 'filtered', label: 'Données filtrées' }]} testid="export-scope" />
-        {scope === 'filtered' && <div className="mt-3"><FilterBar filters={filters} onChange={setFilters} {...data} shifts={shifts} /></div>}
+        <Segmented value={scope} onChange={setScope} options={hebdo ? [{ id: 'filtered', label: 'Semaine / mois' }, { id: 'all', label: 'Tout' }] : [{ id: 'all', label: 'Toutes les données' }, { id: 'filtered', label: 'Données filtrées' }]} testid="export-scope" />
+        {scope === 'filtered' && <div className="mt-3"><FilterBar filters={filters} onChange={setFilters} {...data} shifts={shifts} {...(hebdo ? HEBDO_BAR : {})} /></div>}
         {s && (
           <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
             {[['Période', describeRange(eff, today())], ['Écarts', s.totalDeviations], ['Inspections', s.inspectionsCount], ['Réalisation', fmtPct(s.completion, 0)]].map(([k, v]) => (
@@ -114,12 +116,12 @@ export default function ExportPage() {
         <div className="font-bold text-slate-900 dark:text-white mb-2 flex items-center gap-2"><Database size={18} />Contenu du classeur</div>
         <ol className="list-decimal pl-5 space-y-1">
           <li><b>DASHBOARD</b> – indicateurs, répartition par catégorie, classements machines et opérateurs, graphiques.</li>
-          <li><b>ECARTS</b> – tous les écarts avec la photo de chaque écart (colonne « Image écart »), la photo état après pour les écarts soldés (colonne « Image après ») et une colonne « Mois » pour filtrer par mois.</li>
+          <li><b>ECARTS</b> – tous les écarts avec la photo de chaque écart (colonne « Image écart »), la photo état après pour les écarts soldés (colonne « Image après ») et une colonne « {hebdo ? 'Semaine' : 'Mois'} » pour filtrer par {hebdo ? 'semaine' : 'mois'}.</li>
           <li><b>MACHINES</b> – écarts par machine et par famille, % du total.</li>
           <li><b>OPERATEURS</b> – inspections, écarts par famille, % du total.</li>
           <li><b>STATISTIQUES</b> – synthèse par catégorie (en cours, soldés, critiques).</li>
-          <li><b>PAR MOIS</b> – résumé mois par mois : inspections, écarts, critiques, sévérité moyenne, catégories.</li>
-          <li><b>INSPECTIONS</b> – registre des inspections par machine et poste (avec colonnes « Mois » et « Participants à la tour »).</li>
+          <li><b>{hebdo ? 'PAR SEMAINE' : 'PAR MOIS'}</b> – résumé {hebdo ? 'semaine par semaine' : 'mois par mois'} : inspections, écarts, critiques, sévérité moyenne, catégories.</li>
+          <li><b>INSPECTIONS</b> – registre des inspections par machine et {hebdo ? 'semaine' : 'poste'} (avec colonnes « {hebdo ? 'Semaine' : 'Mois'} » et « Participants à la tour »).</li>
         </ol>
       </div>
       )}

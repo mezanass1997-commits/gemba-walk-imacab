@@ -1,5 +1,6 @@
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
 import type { CategoryStat } from '../lib/stats';
+import { isoWeek, weekLabel } from '../lib/hebdo';
 import { fmtPct, frDate } from '../lib/utils';
 
 const tooltipStyle = { borderRadius: 12, border: '1px solid #cbd5e1', fontSize: 13, color: '#0f172a' };
@@ -59,15 +60,15 @@ export function HBarList({ items, color = '#2b7de9', onClick }: { items: { id: s
   );
 }
 
-export function TrendChart({ data }: { data: { date: string; count: number }[] }) {
+export function TrendChart({ data, weekly }: { data: { date: string; count: number }[]; weekly?: boolean }) {
   return (
     <div className="h-48">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: -24 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="#94a3b833" vertical={false} />
-          <XAxis dataKey="date" tickFormatter={(d) => frDate(d).slice(0, 5)} tick={{ fontSize: 11, fill: '#64748b' }} />
+          <XAxis dataKey="date" tickFormatter={(d) => (weekly ? `S${isoWeek(d).week}` : frDate(d).slice(0, 5))} tick={{ fontSize: 11, fill: '#64748b' }} />
           <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} />
-          <Tooltip contentStyle={tooltipStyle} labelFormatter={(d) => frDate(d as string)} formatter={(v: number) => [v, 'Écarts']} />
+          <Tooltip contentStyle={tooltipStyle} labelFormatter={(d) => (weekly ? weekLabel(d as string) : frDate(d as string))} formatter={(v: number) => [v, 'Écarts']} />
           <Bar dataKey="count" fill="#2b7de9" radius={[6, 6, 0, 0]} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>

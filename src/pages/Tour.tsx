@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CheckCircle2, Circle, AlertTriangle, Plus, Search, User, Flag, RotateCcw, FileSpreadsheet, Factory, Loader2, ClipboardList, Check, X } from 'lucide-react';
+import { CheckCircle2, Circle, AlertTriangle, Plus, Search, User, Flag, RotateCcw, FileSpreadsheet, Factory, Loader2, ClipboardList, Check, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { db } from '../db';
 import { useData, useShifts, currentShift, type AppData } from '../hooks';
 import { Modal, ProgressBar, useConfirm, useToast, Empty, Segmented } from '../components/ui';
@@ -15,14 +15,18 @@ import { participantsOf } from '../lib/participants';
 import { Participants } from '../components/Participants';
 import { computeStats, EMPTY_FILTERS } from '../lib/stats';
 import type { Deviation, Inspection, Machine, Shift } from '../types';
-import { cx, fmtPct, frDateLong, norm, today } from '../lib/utils';
+import { HEBDO, mondayOf, weekLabel, weekShort, type TourKind } from '../lib/hebdo';
+import { addDays, cx, fmtPct, frDate, frDateLong, norm, toISODate, today } from '../lib/utils';
 import { isCritical } from '../lib/defaults';
 
-export default function Tour() {
-  const data = useData();
-  const shifts = useShifts();
-  const [date, setDate] = useState(today());
-  const [shiftId, setShiftId] = useState<string>(() => currentShift(shifts).id);
+/** Tour de ligne : journalière (date + poste) ou hebdomadaire (une par semaine, date = lundi) */
+export default function Tour({ kind = 'jour' }: { kind?: TourKind }) {
+  const hebdo = kind === 'hebdo';
+  const data = useData(kind);
+  const dayShifts = useShifts();
+  const shifts = hebdo ? [HEBDO] : dayShifts;
+  const [date, setDate] = useState(hebdo ? mondayOf(today()) : today());
+  const [shiftId, setShiftId] = useState<string>(() => (hebdo ? HEBDO.id : currentShift(shifts).id));
   const shift = shifts.find((s) => s.id === shiftId) ?? shifts[0];
   const [zone, setZone] = useState('');
   const [q, setQ] = useState('');
@@ -61,7 +65,7 @@ export default function Tour() {
   async function finish() {
     if (!shift) return;
     const left = activeMachines.length - doneCount;
-    if (left > 0 && !(await confirm({ title: 'Terminer la Tour de Ligne ?', message: <><b>{left}</b> machine(s) active(s) n'ont pas encore été inspectées. Vous pourrez toujours compléter l'inspection plus tard.</>, confirmLabel: 'Terminer' }))) return;
+    if (left > 0 && !(await confirm({ title: hebdo ? 'Terminer la tour hebdomadaire ?' : 'Terminer la Tour de Ligne ?', message: <><b>{left}</b> machine(s) active(s) n'ont pas encore été inspectées. Vous pourrez toujours compléter l'inspection plus tard.</>, confirmLabel: 'Terminer' }))) return;
     await ensureRound(date, shift);
     await setRoundStatus(roundId(date, shift.id), 'terminee');
     setSummary(true);
@@ -71,6 +75,7 @@ export default function Tour() {
 
   return (
     <div>
+      {hebdo ? <WeekPicker week={date} onChange={setDate} /> : <>
       <div className="flex items-center justify-between gap-2 mb-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Tour de ligne</h1>
@@ -79,8 +84,9 @@ export default function Tour() {
         <input type="date" className="input !w-auto !py-2" value={date} max={today()} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Date d'inspection" data-testid="tour-date" />
       </div>
       <div className="mb-3"><Segmented value={shiftId} onChange={setShiftId} options={shifts.map((s) => ({ id: s.id, label: s.name }))} testid="tour-shift" /></div>
+      </>}
 
-      {shift && <Participants key={rid} date={date} shift={shift} insps={insps} all={data.inspections} round={round} />}
+      {shift && <Participants key={rid} date={date} shift={shift} insps={insps} all={data.inspections} people={data.allInspections} round={round} />}
 
       <div className="card p-4 mb-3">
         <div className="flex items-end justify-between mb-2">
@@ -96,7 +102,7 @@ export default function Tour() {
         <ProgressBar value={completion} />
         {round?.status === 'terminee' && (
           <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 px-3 py-2 text-sm font-semibold">
-            <span className="flex items-center gap-1.5"><Flag size={16} />Tour terminée{round.completedAt ? ` à ${new Date(round.completedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''}</span>
+            <span className="flex items-center gap-1.5"><Flag size={16} />Tour terminée{round.completedAt ? `${hebdo ? ` le ${frDate(toISODate(new Date(round.completedAt)))}` : ''} à ${new Date(round.completedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''}</span>
             <span className="flex gap-1">
               <button className="underline" onClick={() => setSummary(true)}>Résumé</button>·
               <button className="underline" onClick={() => setRoundStatus(round.id, 'en_cours')}>Rouvrir</button>
@@ -159,7 +165,7 @@ export default function Tour() {
         {visible.length === 0 && <p className="text-center text-slate-500 py-8">Aucune machine ne correspond.</p>}
 
         <div className="sticky bottom-[76px] lg:bottom-4 mt-4 z-20">
-          <button className="btn-primary w-full !min-h-[56px] text-base shadow-lg" onClick={finish} data-testid="finish-tour"><Flag size={20} />Terminer la Tour de Ligne</button>
+          <button className="btn-primary w-full !min-h-[56px] text-base shadow-lg" onClick={finish} data-testid="finish-tour"><Flag size={20} />{hebdo ? 'Terminer la tour hebdomadaire' : 'Terminer la Tour de Ligne'}</button>
         </div>
       </>)}
 
@@ -167,6 +173,21 @@ export default function Tour() {
         <MachineSheet machineId={sheet} date={date} shift={shift} data={data} inspection={inspByMachine.get(sheet) ?? null} lastOperatorIds={lastOps.get(sheet) ?? []} onClose={() => setSheet(null)} />
       )}
       {summary && shift && <RoundSummary date={date} shift={shift} data={data} onClose={() => setSummary(false)} />}
+    </div>
+  );
+}
+
+/** Choix de la semaine : précédente / suivante (jamais au-delà de la semaine en cours) */
+function WeekPicker({ week, onChange }: { week: string; onChange: (w: string) => void }) {
+  const cur = mondayOf(today());
+  return (
+    <div className="card p-2 mb-3 flex items-center justify-between gap-2" data-testid="week-picker">
+      <button className="btn-secondary !px-3 !min-h-[44px]" onClick={() => onChange(addDays(week, -7))} aria-label="Semaine précédente"><ChevronLeft size={20} /></button>
+      <div className="text-center min-w-0">
+        <div className="font-extrabold text-lg leading-tight" data-testid="week-label">{weekShort(week)}{week === cur && <span className="text-xs font-semibold text-emerald-600"> · en cours</span>}</div>
+        <div className="text-xs text-slate-500">du {frDate(week)} au {frDate(addDays(week, 6))}</div>
+      </div>
+      <button className="btn-secondary !px-3 !min-h-[44px]" disabled={week >= cur} onClick={() => onChange(addDays(week, 7))} aria-label="Semaine suivante"><ChevronRight size={20} /></button>
     </div>
   );
 }
@@ -186,6 +207,7 @@ function MachineSheet({ machineId, date, shift, data, inspection, lastOperatorId
   const toast = useToast();
   const confirm = useConfirm();
   const m = data.machines.find((x) => x.id === machineId)!;
+  const periodText = shift.id === HEBDO.id ? 'cette semaine' : 'ce poste';
   const assigned = data.operators.filter((o) => o.active && o.machineIds.includes(m.id));
   // Pré-sélection : opérateurs de l'inspection, sinon ceux du même poste la dernière fois, sinon l'unique opérateur affecté
   const [opIds, setOpIds] = useState<string[]>(() => {
@@ -221,14 +243,14 @@ function MachineSheet({ machineId, date, shift, data, inspection, lastOperatorId
   }
   async function resetInspection() {
     if (!inspection) return;
-    if (await confirm({ title: "Annuler l'inspection ?", message: devs.length ? <>Les <b>{devs.length}</b> écart(s) enregistrés sur cette machine pour ce poste seront supprimés.</> : "La machine repassera à l'état « À inspecter ».", confirmLabel: 'Annuler l’inspection', danger: true })) {
+    if (await confirm({ title: "Annuler l'inspection ?", message: devs.length ? <>Les <b>{devs.length}</b> écart(s) enregistrés sur cette machine pour {periodText} seront supprimés.</> : "La machine repassera à l'état « À inspecter ».", confirmLabel: 'Annuler l’inspection', danger: true })) {
       await deleteInspection(inspection.id); toast('Inspection annulée', 'info'); onClose();
     }
   }
 
   return (
     <>
-      <Modal open={!form && !detail} onClose={onClose} title={<>{m.code && <span className="text-slate-500 mr-1">{m.code}</span>}{m.name}<div className="text-sm font-medium text-slate-500">{[m.type, data.zones.find((z) => z.id === m.zoneId)?.name, shift.name].filter(Boolean).join(' · ')}</div></>}
+      <Modal open={!form && !detail} onClose={onClose} title={<>{m.code && <span className="text-slate-500 mr-1">{m.code}</span>}{m.name}<div className="text-sm font-medium text-slate-500">{[m.type, data.zones.find((z) => z.id === m.zoneId)?.name, shift.id === HEBDO.id ? weekShort(date) : shift.name].filter(Boolean).join(' · ')}</div></>}
         footer={<div className="w-full flex flex-col gap-2">
           <button className="btn-primary w-full !min-h-[56px] text-base" onClick={addDeviation} data-testid="add-deviation"><Plus size={22} />Ajouter un écart</button>
           {devs.length === 0 && inspection?.status !== 'conforme' && <button className="btn-success w-full" onClick={compliant} data-testid="mark-compliant"><CheckCircle2 size={20} />Conforme – aucun écart</button>}
@@ -267,7 +289,7 @@ function MachineSheet({ machineId, date, shift, data, inspection, lastOperatorId
           <div className="rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 p-3 font-semibold flex items-center gap-2 mb-3"><CheckCircle2 size={20} />Machine inspectée – conforme, aucun écart.</div>
         )}
         <div className="section-title mb-2">Écarts enregistrés ({devs.length})</div>
-        {devs.length === 0 ? <p className="text-sm text-slate-500 mb-2">Aucun écart enregistré sur cette machine pour ce poste.</p> : (
+        {devs.length === 0 ? <p className="text-sm text-slate-500 mb-2">Aucun écart enregistré sur cette machine pour {periodText}.</p> : (
           <div className="space-y-2">{devs.map((d) => <DeviationCard key={d.id} d={d} compact color={catColor(d.categoryId)} onOpen={() => setDetail(d)} />)}</div>
         )}
         {inspection && canEditRecord(inspection) && devs.every((d) => canEditRecord(d)) && <button className="btn-ghost w-full mt-3 text-sm text-slate-500" onClick={resetInspection}><RotateCcw size={16} />Annuler l'inspection de cette machine</button>}
@@ -280,15 +302,16 @@ function MachineSheet({ machineId, date, shift, data, inspection, lastOperatorId
 
 function RoundSummary({ date, shift, data, onClose }: { date: string; shift: Shift; data: AppData; onClose: () => void }) {
   const nav = useNavigate();
+  const hebdo = shift.id === HEBDO.id;
   const stats = computeStats(data, { ...EMPTY_FILTERS, period: 'custom', from: date, to: date, shiftId: shift.id }, today());
   const doneIds = new Set(stats.insps.filter((i) => i.status !== 'en_cours').map((i) => i.machineId));
   const missing = data.machines.filter((m) => m.active && !doneIds.has(m.id));
   const who = participantsOf(stats.insps);
   return (
-    <Modal open onClose={onClose} wide title={<>Résumé de la Tour de Ligne<div className="text-sm font-medium text-slate-500 capitalize">{frDateLong(date)} · {shift.name}</div></>}
+    <Modal open onClose={onClose} wide title={<>{hebdo ? 'Résumé de la tour hebdomadaire' : 'Résumé de la Tour de Ligne'}<div className={cx('text-sm font-medium text-slate-500', !hebdo && 'capitalize')}>{hebdo ? weekLabel(date) : `${frDateLong(date)} · ${shift.name}`}</div></>}
       footer={<>
         <button className="btn-secondary flex-1" onClick={onClose}>Fermer</button>
-        <button className="btn-primary flex-1" onClick={() => nav(`/export?date=${date}&shift=${shift.id}`)}><FileSpreadsheet size={18} />Rapport Excel</button>
+        <button className="btn-primary flex-1" onClick={() => nav(hebdo ? `/hebdo/rapport?semaine=${date}` : `/export?date=${date}&shift=${shift.id}`)} data-testid="summary-report"><FileSpreadsheet size={18} />{hebdo ? 'Rapport' : 'Rapport Excel'}</button>
       </>}>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4" data-testid="summary-kpis">
         {[['Machines inspectées', `${stats.inspectedMachines}/${stats.totalMachines}`], ['Réalisation', fmtPct(stats.completion, 0)], ['Écarts', stats.totalDeviations], ['Critiques', stats.criticalDeviations]].map(([k, v]) => (

@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
 import { UIProvider, useToast } from './components/ui';
 import Layout from './components/Layout';
+import HebdoLayout from './components/HebdoLayout';
 import Dashboard from './pages/Dashboard';
 import Tour from './pages/Tour';
 import Historique from './pages/Historique';
@@ -66,6 +67,12 @@ export default function App() {
             <Route index element={<Dashboard />} />
             <Route path="tour" element={<Tour />} />
             <Route path="historique" element={<Historique />} />
+            <Route path="hebdo" element={<HebdoLayout />}>
+              <Route index element={<Tour kind="hebdo" />} />
+              <Route path="indicateurs" element={<Dashboard kind="hebdo" />} />
+              <Route path="historique" element={<Historique kind="hebdo" />} />
+              <Route path="rapport" element={<ExportPage kind="hebdo" />} />
+            </Route>
             <Route path="constats" element={<Constats />} />
             <Route path="constats/:id" element={<ConstatDetail />} />
             <Route path="machines" element={<Machines />} />

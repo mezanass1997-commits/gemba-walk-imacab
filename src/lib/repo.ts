@@ -3,14 +3,16 @@ import { db } from '../db';
 import type { Category, Deviation, Inspection, Machine, Operator, Round, Shift, Zone } from '../types';
 import { nowISO, today, uid } from './utils';
 import { currentActor } from './session';
+import { HEBDO, isHebdo, weekKey } from './hebdo';
 import { opIdsOf, operatorFields } from './operators';
 import { addNames, cleanNames, participantsOf, removeName } from './participants';
 
 /** Identifiant fixe d'une inspection : deux agents qui ouvrent la même machine au même poste partagent la même fiche */
 export const inspectionId = (date: string, shiftId: string, machineId: string) => `${date}_${shiftId}_${machineId}`.replace(/\//g, '-');
 
-export async function nextRef(prefix: 'INS' | 'EC' | 'CA', date: string): Promise<string> {
-  const base = `${prefix}-${date.replace(/-/g, '')}-`;
+/** Numéro suivant : EC-20261226-001, ou EC-2026S52-001 pour la tour hebdomadaire */
+export async function nextRef(prefix: 'INS' | 'EC' | 'CA', date: string, shiftId = ''): Promise<string> {
+  const base = `${prefix}-${shiftId === HEBDO.id ? weekKey(date).replace('-', '') : date.replace(/-/g, '')}-`;
   const table: Table<any, string> = prefix === 'INS' ? db.inspections : prefix === 'CA' ? db.constats : db.deviations;
   const sameDay = await table.where('date').equals(date).toArray();
   let max = 0;
@@ -77,7 +79,7 @@ export async function getOrCreateInspection(date: string, shift: Shift, machine:
     // participants déjà notés dans cette zone pour la tour, sinon ceux saisis par l'utilisateur
     const sameZone = await db.inspections.where('date').equals(date).filter((i) => i.shiftId === shift.id && i.zoneId === machine.zoneId).toArray();
     const insp: Inspection = {
-      id: inspectionId(date, shift.id, machine.id), ref: await nextRef('INS', date), roundId: round.id, date, shiftId: shift.id, shiftName: shift.name,
+      id: inspectionId(date, shift.id, machine.id), ref: await nextRef('INS', date, shift.id), roundId: round.id, date, shiftId: shift.id, shiftName: shift.name,
       machineId: machine.id, machineCode: machine.code, machineName: machine.name,
       zoneId: machine.zoneId, zoneName: zone?.name ?? '',
       ...operatorFields(ops), participants: tourParticipants(sameZone, round),
@@ -135,7 +137,7 @@ export async function saveDeviation(inspection: Inspection, input: DeviationInpu
     const photoId = await replacePhoto(existing?.photoId ?? null, input.photoDataUrl, inspection.zoneId);
     const afterPhotoId = await replacePhoto(existing?.afterPhotoId ?? null, input.afterPhotoDataUrl, inspection.zoneId);
     const me = currentActor();
-    const resolutionDate = input.status === 'resolu' && !input.resolutionDate ? inspection.date : input.resolutionDate;
+    const resolutionDate = input.status === 'resolu' && !input.resolutionDate ? (isHebdo(inspection) ? today() : inspection.date) : input.resolutionDate;
     const base = {
       categoryId: input.categoryId, categoryName: cat?.name ?? existing?.categoryName ?? '', categoryKey: cat?.key ?? existing?.categoryKey ?? null,
       title: input.title.trim(), description: input.description.trim(), severity: input.severity, status: input.status,
@@ -148,7 +150,7 @@ export async function saveDeviation(inspection: Inspection, input: DeviationInpu
     } else {
       id = uid();
       const d: Deviation = {
-        id, ref: await nextRef('EC', inspection.date), inspectionId: inspection.id, date: inspection.date,
+        id, ref: await nextRef('EC', inspection.date, inspection.shiftId), inspectionId: inspection.id, date: inspection.date,
         shiftId: inspection.shiftId, shiftName: inspection.shiftName,
         machineId: inspection.machineId, machineCode: inspection.machineCode, machineName: inspection.machineName,
         zoneId: inspection.zoneId, zoneName: inspection.zoneName,

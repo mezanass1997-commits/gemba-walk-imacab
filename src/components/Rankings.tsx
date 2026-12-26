@@ -49,7 +49,7 @@ export function MachineRanking({ rows, limit }: { rows: MachineStat[]; limit?: n
   );
 }
 
-export function OperatorRanking({ rows, limit }: { rows: OperatorStat[]; limit?: number }) {
+export function OperatorRanking({ rows, limit, query = '' }: { rows: OperatorStat[]; limit?: number; query?: string }) {
   const nav = useNavigate();
   const list = rows.slice(0, limit ?? rows.length);
   if (!list.length) return <p className="text-sm text-slate-500">Aucune donnée sur la période.</p>;
@@ -57,7 +57,7 @@ export function OperatorRanking({ rows, limit }: { rows: OperatorStat[]; limit?:
     <ul className="divide-y divide-slate-100 dark:divide-ink-800 -mx-1" data-testid="operator-ranking">
       {list.map((o, i) => (
         <li key={o.operatorId}>
-          <button className="w-full text-left flex items-start gap-3 py-2.5 px-1 rounded-lg hover:bg-slate-50 dark:hover:bg-ink-800/50 disabled:opacity-80" disabled={o.operatorId === '__none__'} onClick={() => nav(`/operateurs/${o.operatorId}`)}>
+          <button className="w-full text-left flex items-start gap-3 py-2.5 px-1 rounded-lg hover:bg-slate-50 dark:hover:bg-ink-800/50 disabled:opacity-80" disabled={o.operatorId === '__none__'} onClick={() => nav(`/operateurs/${o.operatorId}${query}`)}>
             <Rank n={i + 1} hot={false} />
             <div className="min-w-0 flex-1">
               <div className="flex justify-between gap-2">

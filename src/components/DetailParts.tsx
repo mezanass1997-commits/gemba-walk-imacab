@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Category, Deviation, Inspection } from '../types';
 import { DeviationCard, DeviationDetail } from './DeviationViews';
-import { frDate } from '../lib/utils';
+import { whenText } from '../lib/hebdo';
 import { cx } from '../lib/utils';
 import { opsOf } from '../lib/operators';
 
@@ -15,7 +15,7 @@ export function InspectionHistory({ insps, devs, show }: { insps: Inspection[]; 
       <ul className="divide-y divide-slate-100 dark:divide-ink-800">
         {list.slice(0, limit).map((i) => (
           <li key={i.id} className="py-2 flex items-center justify-between gap-2 text-sm">
-            <div className="min-w-0"><div className="font-semibold">{frDate(i.date)} · {i.shiftName}</div>
+            <div className="min-w-0"><div className="font-semibold">{whenText(i)}</div>
               <div className="text-xs text-slate-500 truncate">{show === 'operator' ? (i.operatorName || 'Opérateur non renseigné') : i.machineName}</div></div>
             <span className={cx('text-xs font-bold rounded-md px-2 py-1 shrink-0', i.status === 'conforme' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300' : i.status === 'ecarts' ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' : 'bg-slate-100 text-slate-600 dark:bg-ink-800')}>
               {i.status === 'conforme' ? 'Conforme' : i.status === 'ecarts' ? `${n.get(i.id) ?? 0} écart(s)` : 'En cours'}

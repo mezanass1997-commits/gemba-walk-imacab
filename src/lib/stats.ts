@@ -2,12 +2,14 @@ import type { Category, Deviation, Inspection, Machine, Operator, Severity, DevS
 import { pct, addDays, parseISODate, toISODate } from './utils';
 import { isCritical } from './defaults';
 import { opIdsOf, opsOf } from './operators';
+import { mondayOf, weekKey, weekLabel, type TourKind } from './hebdo';
 
-export type Period = 'today' | 'yesterday' | 'week' | 'month' | 'monthpick' | 'custom' | 'all';
+export type Period = 'today' | 'yesterday' | 'week' | 'month' | 'monthpick' | 'weekpick' | 'custom' | 'all';
 
 export interface Filters {
   period: Period;
   month: string;      // AAAA-MM, utilisé avec period = 'monthpick'
+  week: string;       // lundi (AAAA-MM-JJ), utilisé avec period = 'weekpick' ; vide = semaine en cours
   from: string;
   to: string;
   machineId: string;
@@ -20,15 +22,15 @@ export interface Filters {
 }
 
 export const EMPTY_FILTERS: Filters = {
-  period: 'today', month: '', from: '', to: '', machineId: '', zoneId: '', operatorId: '', shiftId: '', categoryId: '', severity: '', status: ''
+  period: 'today', month: '', week: '', from: '', to: '', machineId: '', zoneId: '', operatorId: '', shiftId: '', categoryId: '', severity: '', status: ''
 };
 
 export const PERIOD_LABELS: Record<Period, string> = {
-  today: "Aujourd'hui", yesterday: 'Hier', week: 'Cette semaine', month: 'Ce mois', monthpick: 'Mois…', custom: 'Personnalisée', all: 'Tout'
+  today: "Aujourd'hui", yesterday: 'Hier', week: 'Cette semaine', month: 'Ce mois', monthpick: 'Mois…', weekpick: 'Semaine…', custom: 'Personnalisée', all: 'Tout'
 };
 
 /** Résout la période en bornes AAAA-MM-JJ incluses (null = pas de borne) */
-export function resolveRange(f: Pick<Filters, 'period' | 'from' | 'to'> & { month?: string }, todayStr: string): { from: string | null; to: string | null } {
+export function resolveRange(f: Pick<Filters, 'period' | 'from' | 'to'> & { month?: string; week?: string }, todayStr: string): { from: string | null; to: string | null } {
   switch (f.period) {
     case 'today': return { from: todayStr, to: todayStr };
     case 'yesterday': { const y = addDays(todayStr, -1); return { from: y, to: y }; }
@@ -43,6 +45,7 @@ export function resolveRange(f: Pick<Filters, 'period' | 'from' | 'to'> & { mont
       const [y, mo] = m.split('-').map(Number);
       return { from: `${m}-01`, to: toISODate(new Date(y, mo, 0)) };   // dernier jour du mois
     }
+    case 'weekpick': { const m = mondayOf(f.week || todayStr); return { from: m, to: addDays(m, 6) }; }
     case 'custom': return { from: f.from || null, to: f.to || null };
     default: return { from: null, to: null };
   }
@@ -249,8 +252,16 @@ export function describeRange(f: Filters, todayStr: string): string {
   const fr = (s: string) => s.split('-').reverse().join('/');
   if (!r.from && !r.to) return 'Toutes les données';
   if (f.period === 'monthpick' && r.from) return monthLabel(r.from.slice(0, 7));
+  if (f.period === 'weekpick' && r.from) return weekLabel(r.from);
   if (r.from === r.to && r.from) return fr(r.from);
   return `${r.from ? 'du ' + fr(r.from) : 'depuis le début'} ${r.to ? 'au ' + fr(r.to) : "jusqu'à aujourd'hui"}`;
+}
+
+/** Partie « période » du nom des rapports : 2026-12-26, 2026-12 (mois) ou Hebdo_2026-S52 */
+export function fileStamp(f: Filters, todayStr: string, kind: TourKind = 'jour'): string {
+  const from = resolveRange(f, todayStr).from;
+  const part = f.period === 'monthpick' && from ? from.slice(0, 7) : f.period === 'weekpick' && from ? weekKey(from) : todayStr;
+  return (kind === 'hebdo' ? 'Hebdo_' : '') + part;
 }
 
 /* ---------- Mois ---------- */

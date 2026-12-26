@@ -55,7 +55,7 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   const u = U.p, d = D.p, t = T.p;
 
   // --- Menu et saisie par l'agent
-  ok('Menu du bas : 6 boutons, « Constat » compris, sans débordement', (await u.locator('nav.fixed a').count()) === 6 && await vis(u.locator('nav.fixed').getByText('Constat', { exact: true })) && await noOverflow(u));
+  ok('Menu du bas : « Constat » compris, sans débordement', (await u.locator('nav.fixed a, nav.fixed button').count()) === 6 && await vis(u.locator('nav.fixed').getByText('Constat', { exact: true })) && await noOverflow(u));
   ok('Titre de la page « Constat anomalie »', await vis(u.getByRole('heading', { name: 'Constat anomalie' })) && !(await u.getByTestId('constat-rules-notice').count()));
   await U.shot('c1-vide');
   await u.setViewportSize({ width: 360, height: 740 });

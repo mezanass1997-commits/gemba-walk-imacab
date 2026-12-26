@@ -30,7 +30,7 @@ function Section({ title, children, id }: { title: string; children: React.React
 }
 
 export default function Parametres() {
-  const data = useData();
+  const data = useData('tout');
   const admin = useIsAdmin();
   const shifts = useShifts();
   const [theme, setTheme] = useTheme();

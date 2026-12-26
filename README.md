@@ -54,6 +54,12 @@ Firebase ne permet pas à l'application de lire ou de changer le mot de passe d'
 
 Bloquer un agent : **Comptes des agents 5S** > crayon > décocher **Compte actif**. Il est déconnecté aussitôt.
 
+## Tour hebdomadaire
+
+Même saisie que la tour de ligne, une fois par semaine (du lundi au dimanche), dans un espace à part : **Saisie**, **Indicateurs**, **Écarts**, **Rapport** (Excel ou PowerPoint). Une seule fiche par machine et par semaine, partagée par les agents de la zone. Les écarts hebdomadaires ne comptent jamais dans les écrans et rapports journaliers, et inversement ; les fiches machine et opérateur proposent les deux.
+
+Technique : une fiche hebdomadaire est une fiche normale datée du lundi, avec le poste `hebdo` (`src/lib/hebdo.ts`). `useData()` ne renvoie que la tour journalière, `useData('hebdo')` que l'hebdomadaire. Aucune règle Firestore particulière.
+
 ## Page « Constat anomalie »
 
 Reprend la fiche papier « Fiche de traitement des déchets de production » : machine ou emplacement, type et quantité de déchet, description, jusqu'à 8 photos, causes et actions (responsable, délai, état), décision de la production, résultats, actions finales, validation.

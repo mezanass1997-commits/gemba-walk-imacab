@@ -4,11 +4,14 @@ import { db } from './db';
 import { DEFAULT_SHIFTS } from './lib/defaults';
 import type { Shift } from './types';
 import { allowedZones, useSession } from './lib/session';
+import { ofKind, type TourKind } from './lib/hebdo';
 
 /** L'utilisateur connecté est-il administrateur ? (true sans compte, ex. tests) */
 export function useIsAdmin(): boolean { const s = useSession(); return !s.profile || s.profile.role === 'admin'; }
 
-export function useData() {
+/** Données de l'utilisateur (ses zones). Inspections et écarts : tour journalière par défaut, hebdomadaire ou les deux sur demande ;
+    les deux tours ne se mélangent donc dans aucun écran ni rapport. */
+export function useData(kind: TourKind | 'tout' = 'jour') {
   const machines = useLiveQuery(() => db.machines.toArray(), []);
   const operators = useLiveQuery(() => db.operators.toArray(), []);
   const zones = useLiveQuery(() => db.zones.toArray(), []);
@@ -24,15 +27,17 @@ export function useData() {
   const inZone = (z: string | null | undefined) => !allowed || (!!z && allowed.has(z));
   const ms = (machines ?? []).filter((m) => inZone(m.zoneId));
   const mids = new Set(ms.map((m) => m.id));
+  const allInspections = (inspections ?? []).filter((i) => inZone(i.zoneId));
+  // ancien statut « Ouvert » lu comme « En cours »
+  const allDeviations = (deviations ?? []).filter((d) => inZone(d.zoneId)).map((d) => (d.status === 'ouvert' ? { ...d, status: 'en_cours' as const } : d));
   return {
-    loading,
+    loading, allInspections,
     machines: sortByName(ms),
     operators: sortByName((operators ?? []).filter((o) => !allowed || inZone(o.zoneId) || o.machineIds.some((id) => mids.has(id)))),
     zones: sortByName((zones ?? []).filter((z) => inZone(z.id))),
     categories: categories ?? [],
-    inspections: (inspections ?? []).filter((i) => inZone(i.zoneId)),
-    // ancien statut « Ouvert » lu comme « En cours »
-    deviations: (deviations ?? []).filter((d) => inZone(d.zoneId)).map((d) => (d.status === 'ouvert' ? { ...d, status: 'en_cours' as const } : d)),
+    inspections: kind === 'tout' ? allInspections : ofKind(allInspections, kind),
+    deviations: kind === 'tout' ? allDeviations : ofKind(allDeviations, kind),
     constats: (constats ?? []).filter((c) => inZone(c.zoneId))
   };
 }

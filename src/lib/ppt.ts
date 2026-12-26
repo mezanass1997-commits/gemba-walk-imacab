@@ -1,5 +1,6 @@
 import type { Deviation } from '../types';
-import { computeStats, describeRange, resolveRange, type Filters } from './stats';
+import { computeStats, describeRange, fileStamp, type Filters } from './stats';
+import { enteredOn, weekKey, weekShort, type TourKind } from './hebdo';
 import { SEVERITIES, isCritical, statusLabel } from './defaults';
 import { frDate, nowTime, today } from './utils';
 import { machineIndicatorRows, paretoItems, type ParetoKind } from './indicators';
@@ -16,7 +17,7 @@ const FONT = 'Calibri';
 const W = 13.333; // LAYOUT_WIDE : 13,33 × 7,5 pouces
 const MAX_TABLE_ROWS = 66, ROWS_PER_SLIDE = 11, MAX_PAIRS = 40, MAX_OPEN_PHOTOS = 24;
 
-export interface PptOptions { photos?: Map<string, Thumb>; logo?: Thumb | null; }
+export interface PptOptions { photos?: Map<string, Thumb>; logo?: Thumb | null; /** tour présentée : journalière (défaut) ou hebdomadaire */ kind?: TourKind; }
 
 const hex = (c: string) => c.replace('#', '').toUpperCase();
 const sevColor = (s: string) => hex(SEVERITIES.find((x) => x.id === s)?.color ?? '#64748b');
@@ -47,6 +48,8 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
   const todayStr = today();
   const stats = computeStats(input, filters, todayStr);
   const devs = stats.devs;
+  const hebdo = opts.kind === 'hebdo';
+  const report = hebdo ? 'Rapport Tour hebdomadaire' : 'Rapport Gemba Walk';
   const period = describeRange(filters, todayStr);
   const generated = `Généré le ${frDate(todayStr)} à ${nowTime()}`;
   /** Période + périmètre, sans répéter « Toutes les données » */
@@ -58,7 +61,7 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
   pptx.layout = 'LAYOUT_WIDE';
   pptx.author = 'IMACAB Gemba Walk';
   pptx.company = 'IMACAB';
-  pptx.title = `Rapport Gemba Walk – ${period}`;
+  pptx.title = `${report} – ${period}`;
   pptx.theme = { headFontFace: FONT, bodyFontFace: FONT };
 
   // Gabarit des diapositives de contenu : bandeau, logo, pied de page, numéro
@@ -99,9 +102,9 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
       s.addShape('roundRect', { x: 0.9, y: 0.8, w: w + 0.5, h: h + 0.4, rectRadius: 0.12, fill: { color: COL.white }, line: { color: COL.white } });
       s.addImage({ data: imgData(logo.dataUrl), x: 1.15, y: 1.0, w, h });
     }
-    s.addText('Rapport Gemba Walk', { x: 0.9, y: 2.75, w: 11.5, h: 1.0, fontFace: FONT, fontSize: 46, bold: true, color: COL.white, margin: 0 });
+    s.addText(report, { x: 0.9, y: 2.75, w: 11.5, h: 1.0, fontFace: FONT, fontSize: 46, bold: true, color: COL.white, margin: 0 });
     s.addText(period, { x: 0.9, y: 3.75, w: 11.5, h: 0.7, fontFace: FONT, fontSize: 28, color: 'C7D2FE', margin: 0 });
-    s.addText('Tour de ligne – écarts constatés, actions et résultats', { x: 0.9, y: 4.55, w: 11.5, h: 0.5, fontFace: FONT, fontSize: 16, color: 'E0E7FF', margin: 0 });
+    s.addText(`Tour de ligne${hebdo ? ' hebdomadaire' : ''} – écarts constatés, actions et résultats`, { x: 0.9, y: 4.55, w: 11.5, h: 0.5, fontFace: FONT, fontSize: 16, color: 'E0E7FF', margin: 0 });
     const who = participantsText(stats.insps);
     if (who) s.addText([{ text: 'Participants : ', options: { bold: true, color: COL.white } }, { text: who, options: { color: 'E0E7FF' } }],
       { x: 0.9, y: 5.2, w: 11.5, h: 1.2, fontFace: FONT, fontSize: 15, valign: 'top', margin: 0 });
@@ -112,7 +115,7 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
   const resolved = stats.byStatus.find((x) => x.id === 'resolu')?.count ?? 0;
   {
     const s = pptx.addSlide({ masterName: 'GW' });
-    header(s, 'Synthèse de la période', `${period}  ·  ${stats.inspectedMachines} machine(s) inspectée(s) sur ${stats.totalMachines}`);
+    header(s, hebdo && filters.period === 'weekpick' ? 'Synthèse de la semaine' : 'Synthèse de la période', `${period}  ·  ${stats.inspectedMachines} machine(s) inspectée(s) sur ${stats.totalMachines}`);
     const tiles: [string, string, string][] = [
       ['Écarts relevés', String(stats.totalDeviations), COL.navy],
       ['Non soldés', String(stats.openDeviations), COL.red],
@@ -262,11 +265,11 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
     for (let p = 0; p < pages; p++) {
       const s = pptx.addSlide({ masterName: 'GW' });
       header(s, `Écarts à solder${pages > 1 ? ` (${p + 1}/${pages})` : ''}`, `${open.length} écart(s) en cours (non soldés), du plus sévère au moins sévère`);
-      const rows: any[] = [[hcell('Date'), hcell('Machine'), hcell('Catégorie'), hcell('Écart'), hcell('Sévérité'), hcell('Statut'), hcell('Responsable')]];
+      const rows: any[] = [[hcell(hebdo ? 'Semaine' : 'Date'), hcell('Machine'), hcell('Catégorie'), hcell('Écart'), hcell('Sévérité'), hcell('Statut'), hcell('Responsable')]];
       shown.slice(p * ROWS_PER_SLIDE, (p + 1) * ROWS_PER_SLIDE).forEach((d, i) => {
         const zebra = i % 2 ? { fill: { color: COL.bg } } : {};
         rows.push([
-          { text: frDate(d.date), options: zebra },
+          { text: hebdo ? weekKey(d.date) : frDate(d.date), options: zebra },
           { text: cut(machineLabel(d), 30), options: zebra },
           { text: cut(d.categoryName, 20), options: zebra },
           { text: cut(d.title + (d.description ? ` – ${d.description}` : ''), 70), options: zebra },
@@ -290,7 +293,7 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
   pairs.forEach((d, i) => {
     const s = pptx.addSlide({ masterName: 'GW' });
     header(s, `Avant / Après${pairs.length > 1 ? ` (${i + 1}/${pairs.length})` : ''} – ${cut(d.title, 48)}`,
-      `${machineLabel(d)}${d.zoneName ? ' · ' + d.zoneName : ''}  ·  ${d.categoryName}  ·  constaté le ${frDate(d.date)} (${d.shiftName})`);
+      `${machineLabel(d)}${d.zoneName ? ' · ' + d.zoneName : ''}  ·  ${d.categoryName}  ·  ${hebdo ? `${weekShort(d.date)}, constaté le ${frDate(enteredOn(d))}` : `constaté le ${frDate(d.date)} (${d.shiftName})`}`);
     const by = 1.5, bh = 4.25, bw = 5.95, x1 = 0.6, x2 = W - 0.6 - bw;
     framedImage(s, d.photoId ? photos.get(d.photoId) : undefined, x1, by, bw, bh, 'Pas de photo avant');
     framedImage(s, d.afterPhotoId ? photos.get(d.afterPhotoId) : undefined, x2, by, bw, bh, 'Photo non disponible');
@@ -323,7 +326,7 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
       s.addText([
         { text: cut(machineLabel(d), 34), options: { breakLine: true } },
         { text: d.categoryName, options: { breakLine: true } },
-        { text: `${frDate(d.date)} ${d.time} · ${d.shiftName}`, options: { breakLine: true } },
+        { text: hebdo ? `${weekShort(d.date)} · ${frDate(enteredOn(d))}` : `${frDate(d.date)} ${d.time} · ${d.shiftName}`, options: { breakLine: true } },
         { text: d.operatorName ? cut(d.operatorName, 30) : '' }
       ], { x: tx, y: y + 0.78, w: tw, h: 1.15, fontFace: FONT, fontSize: 11, color: COL.grey, valign: 'top', margin: 0 });
       pill(s, `${d.severity}\u00a0%`, tx, y + chh - 0.5, 0.95, sevColor(d.severity), 0.34, 11);
@@ -333,6 +336,5 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
 
   const out = (await pptx.write({ outputType: 'blob' })) as Blob;
   const blob = new Blob([out], { type: PPTX_MIME });
-  const monthPart = filters.period === 'monthpick' ? resolveRange(filters, todayStr).from?.slice(0, 7) : null;
-  return { blob, filename: `IMACAB_Gemba_Walk_${monthPart ?? todayStr}.pptx` };
+  return { blob, filename: `IMACAB_Gemba_Walk_${fileStamp(filters, todayStr, opts.kind)}.pptx` };
 }

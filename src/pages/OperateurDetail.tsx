@@ -1,28 +1,36 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Pencil, Info, Loader2 } from 'lucide-react';
 import { useData, useShifts, useStoredState } from '../hooks';
 import { canManageOperator } from '../lib/session';
 import { opsOf } from '../lib/operators';
 import { computeStats, EMPTY_FILTERS, type Filters } from '../lib/stats';
-import FilterBar from '../components/FilterBar';
-import { Kpi, Empty } from '../components/ui';
+import FilterBar, { HEBDO_BAR } from '../components/FilterBar';
+import type { TourKind } from '../lib/hebdo';
+import { Kpi, Empty, Segmented } from '../components/ui';
 import { CategoryDonut } from '../components/Charts';
 import OperatorForm from '../components/OperatorForm';
 import { FAIRNESS_NOTE } from '../components/Rankings';
 import { Assignments, DeviationList, InspectionHistory, groupAssignments } from '../components/DetailParts';
 import { fmtPct, today } from '../lib/utils';
 
+/** Fiche : écarts de la tour journalière, ou hebdomadaire (?tour=hebdo) */
 export default function OperateurDetail() {
+  const [sp, setSp] = useSearchParams();
+  const kind: TourKind = sp.get('tour') === 'hebdo' ? 'hebdo' : 'jour';
+  return <OperateurDetailView key={kind} kind={kind} setKind={(k) => setSp(k === 'hebdo' ? { tour: 'hebdo' } : {}, { replace: true })} />;
+}
+
+function OperateurDetailView({ kind, setKind }: { kind: TourKind; setKind: (k: TourKind) => void }) {
   const { id = '' } = useParams();
   const nav = useNavigate();
-  const data = useData();
+  const data = useData(kind);
   const shifts = useShifts();
-  const [filters, setFilters] = useStoredState<Filters>('tdl-op-filters', { ...EMPTY_FILTERS, period: 'all' });
+  const [filters, setFilters] = useStoredState<Filters>(`tdl-op-filters${kind === 'hebdo' ? '-hebdo' : ''}`, { ...EMPTY_FILTERS, period: 'all' });
   const [edit, setEdit] = useState(false);
   if (data.loading) return <div className="flex justify-center py-20"><Loader2 className="animate-spin" /></div>;
   const o = data.operators.find((x) => x.id === id);
-  const snap = data.inspections.flatMap((i) => opsOf(i)).find((x) => x.id === id);
+  const snap = data.allInspections.flatMap((i) => opsOf(i)).find((x) => x.id === id);
   if (!o && !snap) return <Empty icon={null} title="Opérateur introuvable" action={<button className="btn-primary" onClick={() => nav('/operateurs')}>Retour</button>} />;
   const s = computeStats(data, { ...filters, operatorId: id }, today());
   const all = computeStats(data, { ...filters, operatorId: '' }, today());
@@ -40,7 +48,8 @@ export default function OperateurDetail() {
         </div>
         {o && canManageOperator(o) && <button className="btn-secondary !px-3 shrink-0" onClick={() => setEdit(true)} aria-label="Modifier"><Pencil size={18} /></button>}
       </div>
-      <FilterBar filters={filters} onChange={setFilters} {...data} shifts={shifts} hide={['operatorId']} />
+      <div className="mb-3"><Segmented value={kind} onChange={setKind} testid="detail-kind" options={[{ id: 'jour', label: 'Tour journalière' }, { id: 'hebdo', label: 'Tour hebdomadaire' }]} /></div>
+      <FilterBar filters={filters} onChange={setFilters} {...data} shifts={shifts} periods={kind === 'hebdo' ? HEBDO_BAR.periods : undefined} hide={kind === 'hebdo' ? ['operatorId', 'shiftId'] : ['operatorId']} />
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 mb-3">
         <Kpi label="Inspections" value={s.inspectionsCount} tone="blue" sub={`${s.compliantInspections} conforme(s)`} />
         <Kpi label="Total écarts" value={s.totalDeviations} tone="amber" />
