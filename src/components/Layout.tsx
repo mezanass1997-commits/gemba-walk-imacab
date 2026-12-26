@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { LayoutDashboard, ClipboardCheck, History, Factory, Users, FileSpreadsheet, Settings, WifiOff, CloudUpload, CloudAlert, Cloud, Loader2 } from 'lucide-react';
+import { LayoutDashboard, ClipboardCheck, History, Factory, Users, FileSpreadsheet, Settings, WifiOff, CloudUpload, FileWarning, CloudAlert, Cloud, Loader2 } from 'lucide-react';
 import { useOnline } from '../hooks';
 import { useSyncState } from '../lib/sync';
 import { useSession } from '../lib/session';
@@ -9,6 +9,7 @@ import { useEffect } from 'react';
 export const NAV = [
   { to: '/', label: 'Tableau de bord', short: 'Accueil', icon: LayoutDashboard, end: true },
   { to: '/tour', label: 'Tour de ligne', short: 'Tour', icon: ClipboardCheck },
+  { to: '/constats', label: 'Constat anomalie', short: 'Constat', icon: FileWarning },
   { to: '/historique', label: 'Historique', short: 'Historique', icon: History },
   { to: '/machines', label: 'Machines', short: 'Machines', icon: Factory },
   { to: '/operateurs', label: 'Opérateurs', short: 'Opérateurs', icon: Users },
@@ -82,13 +83,13 @@ export default function Layout() {
 
       {/* Barre de navigation mobile */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-ink-900/95 backdrop-blur border-t border-slate-200 dark:border-ink-800 safe-bottom">
-        <div className="grid grid-cols-5">
-          {NAV.slice(0, 5).map((n) => (
+        <div className="grid grid-cols-6">
+          {NAV.slice(0, 6).map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end}
-              className={({ isActive }) => cx('flex flex-col items-center justify-center gap-0.5 h-16 text-[11px] font-bold',
+              className={({ isActive }) => cx('flex flex-col items-center justify-center gap-0.5 h-16 text-[10px] min-[400px]:text-[11px] font-bold min-w-0',
                 isActive ? 'text-brand-600 dark:text-brand-400' : 'text-slate-500 dark:text-slate-400')}>
               {({ isActive }) => (<>
-                <span className={cx('rounded-full px-4 py-1', isActive && 'bg-brand-50 dark:bg-brand-500/15')}><n.icon size={22} /></span>
+                <span className={cx('rounded-full px-3 py-1', isActive && 'bg-brand-50 dark:bg-brand-500/15')}><n.icon size={22} /></span>
                 {n.short}
               </>)}
             </NavLink>

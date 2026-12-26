@@ -1,16 +1,17 @@
 import { db } from '../db';
+import { sanitizeConstat } from './constats';
 import { DEFAULT_CATEGORIES, DEFAULT_SHIFTS, normalizeSeverity } from './defaults';
 
 export const BACKUP_APP = 'tour-de-ligne';
 export const BACKUP_VERSION = 1;
-export const TABLES = ['zones', 'machines', 'operators', 'categories', 'rounds', 'inspections', 'deviations', 'photos', 'settings'] as const;
+export const TABLES = ['zones', 'machines', 'operators', 'categories', 'rounds', 'inspections', 'deviations', 'constats', 'photos', 'settings'] as const;
 export type TableName = typeof TABLES[number];
 export type BackupData = Record<TableName, any[]>;
 export interface Backup { app: string; version: number; exportedAt: string; data: BackupData; }
 
 export const TABLE_LABELS: Record<TableName, string> = {
   zones: 'Zones', machines: 'Machines', operators: 'Opérateurs', categories: 'Catégories', rounds: 'Tours de ligne',
-  inspections: 'Inspections', deviations: 'Écarts', photos: 'Photos', settings: 'Paramètres'
+  inspections: 'Inspections', deviations: 'Écarts', constats: 'Constats d’anomalie', photos: 'Photos', settings: 'Paramètres'
 };
 
 export async function buildBackup(): Promise<Backup> {
@@ -28,6 +29,7 @@ const REQUIRED: Partial<Record<TableName, string[]>> = {
   categories: ['id', 'name'],
   inspections: ['id', 'date', 'machineId'],
   deviations: ['id', 'date', 'machineId', 'categoryId', 'inspectionId'],
+  constats: ['id', 'date', 'machineName'],
   settings: ['key']
 };
 
@@ -55,6 +57,7 @@ export function validateBackup(raw: unknown): Validation {
     // Compatibilité avec les sauvegardes des versions précédentes
     b.data.deviations?.forEach((d: any) => { d.severity = normalizeSeverity(d.severity); if (d.afterPhotoId === undefined) d.afterPhotoId = null; d.status = d.status === 'resolu' ? 'resolu' : 'en_cours'; });
     b.data.operators?.forEach((o: any) => { if (!Array.isArray(o.machineIds)) { o.machineIds = o.machineId ? [o.machineId] : []; delete o.machineId; } });
+    b.data.constats = (b.data.constats ?? []).map((c: any) => sanitizeConstat(c)).filter(Boolean);
   }
   return { ok: errors.length === 0, errors, counts, backup: errors.length ? undefined : (b as Backup) };
 }
@@ -74,6 +77,7 @@ export async function restoreBackup(b: Backup, mode: 'merge' | 'replace'): Promi
     if (d.photoId) photoZone.set(d.photoId, d.zoneId ?? null);
     if (d.afterPhotoId) photoZone.set(d.afterPhotoId, d.zoneId ?? null);
   }
+  for (const c of b.data.constats ?? []) for (const id of c.photoIds ?? []) photoZone.set(id, c.zoneId ?? null);
   b = { ...b, data: { ...b.data, photos: (b.data.photos ?? []).map((p: any) => (p.zoneId !== undefined ? p : { ...p, zoneId: photoZone.get(p.id) ?? null })) } };
   const tables = TABLES.map((t) => (db as any)[t]);
   await db.transaction('rw', tables, async () => {

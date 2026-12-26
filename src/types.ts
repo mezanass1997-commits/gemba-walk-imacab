@@ -134,3 +134,35 @@ export interface Profile {
   actif: boolean;
   createdAt?: string;
 }
+
+/* ---------- Constats d'anomalie (fiche de traitement des déchets de production) ---------- */
+export type ConstatStatus = 'en_cours' | 'solde';
+/** Ligne du plan d'action (cause / action) ou des actions finales */
+export interface WasteAction { id: string; cause: string; action: string; responsable: string; delai: string; etat: ConstatStatus; soldeLe: string; }
+export interface Constat {
+  id: string;
+  ref: string;                     // CA-AAAAMMJJ-NNN
+  date: string; time: string;
+  /** Machine, ou emplacement libre (machineId null, machineName = l'emplacement) */
+  machineId: string | null; machineCode: string; machineName: string;
+  zoneId: string | null; zoneName: string;
+  operatorIds: string[]; operatorNames: string[];
+  article: string; lot: string; contenaire: string;
+  quantite: number | null;         // kg
+  types: string[]; typeAutre: string;
+  /** Position du déchet dans le poste : [avant, déchet, après] */
+  posNum: string[]; posSpec: string[];
+  description: string;
+  photoIds: string[];
+  actions: WasteAction[];
+  /** Décision de la production */
+  qteTraiter: number | null; decision: string[]; decisionNote: string;
+  decRespNom: string; decRespDate: string; decDirNom: string; decDirDate: string;
+  resultats: string; objectif: string;
+  finales: WasteAction[];
+  /** Validation finale */
+  valRespNom: string; valRespDate: string; valDirNom: string; valDirDate: string;
+  status: ConstatStatus; soldeLe: string;
+  createdBy: string | null; createdByName: string; createdAt: string;
+  updatedBy: string | null; updatedByName: string; updatedAt: string;
+}

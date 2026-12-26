@@ -4,6 +4,7 @@ rules_version = '2';
 // - un agent 5S lit et écrit seulement les zones de son compte ;
 // - il modifie ou supprime seulement les écarts qu'il a saisis, et peut solder tout écart de ses zones ;
 // - il ajoute, affecte, retire ou supprime les opérateurs de ses zones ;
+// - il saisit des constats d'anomalie et suit leurs actions (la décision est saisie par l'administrateur) ;
 // - l'administrateur voit tout, gère zones, machines, opérateurs, catégories, postes et comptes.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -115,7 +116,38 @@ service cloud.firestore {
                   'operatorId', 'operatorName', 'operatorIds', 'operatorNames', 'syncAt', 'by'])));
     }
 
-    // Photos (avant / après) d'une zone : image JPEG ou PNG en texte, moins de 1 Mo.
+    // Constats d'anomalie d'une zone (fiche de traitement des déchets de production).
+    // - tout agent de la zone crée un constat, suit les actions, ajoute des photos et les résultats ;
+    // - l'auteur modifie son constat ; la décision et la validation sont saisies par l'administrateur ;
+    // - un constat soldé n'est plus modifié que par l'administrateur.
+    function shortList(k, n) { return !(k in d()) || (d()[k] is list && d()[k].size() <= n); }
+    function kgOk(k) { return !(k in d()) || d()[k] == null || (d()[k] is number && d()[k] >= 0); }
+    function validConstat() {
+      return d().get('syncAt', null) == request.time && d().get('by', '') == request.auth.uid && d().size() <= 70
+        && shortStr('description', 5000) && shortStr('resultats', 5000) && shortStr('decisionNote', 5000) && shortStr('article', 200) && shortStr('machineName', 200)
+        && shortList('photoIds', 8) && shortList('actions', 60) && shortList('finales', 60) && shortList('types', 12) && shortList('decision', 8)
+        && kgOk('quantite') && kgOk('qteTraiter')
+        && d().get('status', 'en_cours') in ['en_cours', 'solde'];
+    }
+    function noDecision(c) {
+      return c.get('decision', []).size() == 0 && c.get('decRespNom', '') == '' && c.get('decDirNom', '') == ''
+        && c.get('valRespNom', '') == '' && c.get('valDirNom', '') == '' && c.get('status', 'en_cours') == 'en_cours';
+    }
+    function changed() { return d().diff(resource.data).affectedKeys(); }
+    match /zones/{z}/constats/{id} {
+      allow read: if inZone(z);
+      allow create: if inZone(z) && zoneOk(z) && validConstat() && notDeleted()
+        && (admin() || (d().get('createdBy', null) == request.auth.uid && noDecision(d())));
+      allow update: if inZone(z) && zoneOk(z) && validConstat() && sameAuthor()
+        && (admin() || (resource.data.get('status', 'en_cours') != 'solde'
+            && !changed().hasAny(['qteTraiter', 'decision', 'decisionNote', 'decRespNom', 'decRespDate', 'decDirNom', 'decDirDate',
+                 'valRespNom', 'valRespDate', 'valDirNom', 'valDirDate', 'status', 'soldeLe', 'ref'])
+            && ((isAuthor() && (notDeleted() || noDecision(resource.data)))
+                || (notDeleted() && changed().hasOnly(['actions', 'finales', 'photoIds', 'resultats', 'objectif',
+                     'updatedBy', 'updatedByName', 'updatedAt', 'syncAt', 'by'])))));
+    }
+
+    // Photos (avant / après, constats d'anomalie) d'une zone : image JPEG ou PNG en texte, moins de 1 Mo.
     match /zones/{z}/photos/{pid} {
       allow read: if inZone(z);
       allow create: if inZone(z) && zoneOk(z)

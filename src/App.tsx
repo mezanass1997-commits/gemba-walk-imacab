@@ -7,6 +7,8 @@ import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
 import Tour from './pages/Tour';
 import Historique from './pages/Historique';
+import Constats from './pages/Constats';
+import ConstatDetail from './pages/ConstatDetail';
 import Machines from './pages/Machines';
 import MachineDetail from './pages/MachineDetail';
 import Operateurs from './pages/Operateurs';
@@ -64,6 +66,8 @@ export default function App() {
             <Route index element={<Dashboard />} />
             <Route path="tour" element={<Tour />} />
             <Route path="historique" element={<Historique />} />
+            <Route path="constats" element={<Constats />} />
+            <Route path="constats/:id" element={<ConstatDetail />} />
             <Route path="machines" element={<Machines />} />
             <Route path="machines/:id" element={<MachineDetail />} />
             <Route path="operateurs" element={<Operateurs />} />

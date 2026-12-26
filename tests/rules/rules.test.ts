@@ -121,6 +121,54 @@ describe('écarts par zone', () => {
   });
 });
 
+describe('constats d’anomalie', () => {
+  const c = (uid: string, zone: string, extra: object = {}) => ({ id: 'c1', ref: 'CA-1', date: '2026-12-26', time: '08:00', machineId: 'm1', machineCode: '', machineName: 'EXT', zoneId: zone, zoneName: '', operatorIds: [], operatorNames: [],
+    article: '', lot: '', contenaire: '', quantite: 12.5, types: ['PVC'], typeAutre: '', posNum: ['', '', ''], posSpec: ['', '', ''], description: 'Purge', photoIds: [], actions: [], qteTraiter: null, decision: [], decisionNote: '',
+    decRespNom: '', decRespDate: '', decDirNom: '', decDirDate: '', resultats: '', objectif: '', finales: [], valRespNom: '', valRespDate: '', valDirNom: '', valDirDate: '', status: 'en_cours', soldeLe: '',
+    createdBy: uid, createdByName: '', createdAt: '', updatedBy: uid, updatedByName: '', updatedAt: '', deleted: false, ...meta(uid), ...extra });
+  const P = 'zones/zA/constats/c1';
+  const put = (uid: string, x: object, path = P) => setDoc(doc(as(uid), path), { ...x, ...meta(uid) }, { merge: true });
+  it('création dans sa zone, sans décision ; lecture par zone', async () => {
+    await assertSucceeds(setDoc(doc(as('a1'), P), c('a1', 'zA')));
+    await assertFails(setDoc(doc(as('a1'), 'zones/zB/constats/c2'), c('a1', 'zB')));
+    await assertFails(setDoc(doc(as('a1'), 'zones/zA/constats/c3'), c('a2', 'zA')));
+    await assertFails(setDoc(doc(as('a1'), 'zones/zA/constats/c4'), c('a1', 'zA', { decision: ['Vendre'], decRespNom: 'Faux' })));
+    await assertFails(setDoc(doc(as('a1'), 'zones/zA/constats/c5'), c('a1', 'zA', { quantite: -3 })));
+    await assertFails(setDoc(doc(as('a1'), 'zones/zA/constats/c6'), c('a1', 'zA', { status: 'solde' })));
+    await assertSucceeds(getDocs(collection(as('a2'), 'zones/zA/constats')));
+    await assertFails(getDocs(collection(as('b1'), 'zones/zA/constats')));
+    await assertFails(getDoc(doc(as('off'), P)));
+  });
+  it('un collègue suit les actions, photos et résultats, mais ne change ni le constat ni la décision', async () => {
+    await assertSucceeds(setDoc(doc(as('a1'), P), c('a1', 'zA')));
+    await assertSucceeds(put('a2', { actions: [{ id: 'x', cause: '', action: 'Trier', responsable: 'Ali', delai: '2026-12-28', etat: 'en_cours', soldeLe: '' }], updatedAt: 'x', updatedBy: 'a2', updatedByName: 'B' }));
+    await assertSucceeds(put('a2', { photoIds: ['p1'], resultats: 'OK' }));
+    await assertFails(put('a2', { description: 'autre' }));
+    await assertFails(put('a2', { deleted: true }));
+    await assertFails(put('b1', { actions: [] }));
+    await assertFails(put('a2', { decision: ['Vendre'] }));
+    await assertFails(put('a1', { decision: ['Vendre'] }));        // même l'auteur
+    await assertFails(put('a1', { valDirNom: 'X', status: 'solde' }));
+    await assertSucceeds(put('a1', { description: 'Purge vis' }));
+    await assertFails(put('a1', { photoIds: Array.from({ length: 9 }, (_, i) => 'p' + i) }));
+  });
+  it('décision et validation par l’administrateur ; constat décidé non supprimable par l’agent, constat soldé verrouillé', async () => {
+    await assertSucceeds(setDoc(doc(as('a1'), P), c('a1', 'zA')));
+    await assertSucceeds(put('admin', { decision: ['Recycler'], qteTraiter: 10, decRespNom: 'Resp', decRespDate: '2026-12-26' }));
+    await assertFails(put('a1', { deleted: true }));
+    await assertSucceeds(put('a1', { lot: 'L2' }));
+    await assertSucceeds(put('admin', { valRespNom: 'Resp', valDirNom: 'Dir', status: 'solde', soldeLe: '2026-12-27' }));
+    await assertFails(put('a1', { lot: 'L3' }));
+    await assertFails(put('a2', { actions: [] }));
+    await assertSucceeds(put('admin', { status: 'en_cours', soldeLe: '' }));
+    await assertSucceeds(put('admin', { deleted: true }));
+  });
+  it('l’auteur supprime un constat sans décision', async () => {
+    await assertSucceeds(setDoc(doc(as('a1'), P), c('a1', 'zA')));
+    await assertSucceeds(put('a1', { deleted: true }));
+  });
+});
+
 describe('inspections, tours, photos', () => {
   it('inspection partagée par les agents de la zone', async () => {
     const insp = { id: 'i1', date: '2026-12-21', machineId: 'm1', zoneId: 'zA', status: 'en_cours', createdBy: 'a1', deleted: false };

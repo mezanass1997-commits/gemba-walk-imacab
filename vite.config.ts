@@ -41,7 +41,7 @@ export default defineConfig(({ mode }) => ({
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,docx}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/\/apk\//],
@@ -52,6 +52,7 @@ export default defineConfig(({ mode }) => ({
       }
     })
   ],
+  assetsInclude: ['**/*.docx'],
   build: { chunkSizeWarningLimit: 1500 },
   test: { environment: 'node', include: ['tests/unit/**/*.test.ts'] }
 }) as any);

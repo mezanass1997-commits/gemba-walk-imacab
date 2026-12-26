@@ -1,12 +1,12 @@
 import Dexie, { type Table, type Transaction } from 'dexie';
-import type { Zone, Machine, Operator, Category, Round, Inspection, Deviation, Photo, Setting, Shift } from './types';
+import type { Zone, Machine, Operator, Category, Round, Inspection, Deviation, Photo, Setting, Shift, Constat } from './types';
 import { DEFAULT_SHIFTS, normalizeSeverity } from './lib/defaults';
 
 /* ---------- Copie locale synchronisée avec Firebase ----------
    L'application lit et écrit dans cette base locale (rapide, utilisable hors réseau).
    Chaque écriture locale est transmise au module de synchronisation (envoi vers Firestore) ;
    les données reçues de Firestore sont écrites dans une transaction « distante » qui n'est pas renvoyée. */
-export const SYNCED_TABLES = ['zones', 'machines', 'operators', 'categories', 'rounds', 'inspections', 'deviations', 'photos', 'settings'] as const;
+export const SYNCED_TABLES = ['zones', 'machines', 'operators', 'categories', 'rounds', 'inspections', 'deviations', 'constats', 'photos', 'settings'] as const;
 export type SyncedTable = typeof SYNCED_TABLES[number];
 export interface LocalChange { table: SyncedTable; op: 'set' | 'update' | 'delete'; key: string; obj: any; mods?: Record<string, unknown>; }
 let changeHandler: ((c: LocalChange) => void) | null = null;
@@ -26,6 +26,7 @@ export class TdlDB extends Dexie {
   rounds!: Table<Round, string>;
   inspections!: Table<Inspection, string>;
   deviations!: Table<Deviation, string>;
+  constats!: Table<Constat, string>;
   photos!: Table<Photo, string>;
   settings!: Table<Setting, string>;
 
@@ -49,6 +50,8 @@ export class TdlDB extends Dexie {
       await tx.table('deviations').toCollection().modify((d: any) => { d.severity = normalizeSeverity(d.severity); });
       await tx.table('operators').toCollection().modify((o: any) => { o.machineIds = o.machineIds ?? (o.machineId ? [o.machineId] : []); delete o.machineId; });
     });
+    // v3 : constats d'anomalie (déchets)
+    this.version(3).stores({ constats: 'id, date, machineId, status' });
     // Pas de données initiales ici : catégories et postes par défaut sont créés une seule fois
     // dans Firebase à la première installation, puis reçus par chaque appareil.
     for (const name of SYNCED_TABLES) {
@@ -73,8 +76,14 @@ export class TdlDB extends Dexie {
       table.hook('updating', function (mods, primKey, obj, tx) {
         if (isRemote(tx) || !changeHandler) return;
         const next: any = { ...obj };
-        for (const [k, v] of Object.entries(mods)) { if (v === undefined) delete next[k]; else next[k] = v; }
-        emit(tx, { table: name, op: 'update', key: String(primKey), obj: next, mods: { ...mods } });
+        const real: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(mods)) {
+          if (v === undefined) delete next[k]; else next[k] = v;
+          // Dexie signale toute liste comme modifiée, même identique : ne pas renvoyer une copie peut-être périmée
+          if (typeof v === 'object' && v !== null && JSON.stringify(v) === JSON.stringify((obj as any)[k])) continue;
+          real[k] = v;
+        }
+        if (Object.keys(real).length) emit(tx, { table: name, op: 'update', key: String(primKey), obj: next, mods: real });
       });
       table.hook('deleting', function (primKey, obj, tx) {
         if (isRemote(tx) || !changeHandler) return;

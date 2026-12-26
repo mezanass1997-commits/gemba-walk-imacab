@@ -54,6 +54,16 @@ Firebase ne permet pas à l'application de lire ou de changer le mot de passe d'
 
 Bloquer un agent : **Comptes des agents 5S** > crayon > décocher **Compte actif**. Il est déconnecté aussitôt.
 
+## Page « Constat anomalie »
+
+Reprend la fiche papier « Fiche de traitement des déchets de production » : machine ou emplacement, type et quantité de déchet, description, jusqu'à 8 photos, causes et actions (responsable, délai, état), décision de la production, résultats, actions finales, validation.
+
+- **Agent 5S** : saisit des constats dans ses zones, modifie les siens, suit et solde les actions de sa zone, ajoute photos et résultats.
+- **Administrateur** : saisit en plus la décision et la validation (Responsable Production, Directeur Production), solde ou rouvre le constat. Un constat soldé n'est plus modifiable par les agents.
+- **Suivi des actions** : toutes les actions de tous les constats, celles en retard d'abord ; un appui sur le rond solde l'action.
+- **Fiche Word** : le constat rempli dans la mise en page de la fiche papier, avec les photos en annexe et la place pour les visas. Le modèle est `src/assets/fiche-dechets.docx` (repères `{{champ}}`, remplacés par `src/lib/fiche.ts`).
+- Tant que les règles de `firestore.rules` qui ouvrent `constats` ne sont pas publiées, la page l'indique et la saisie est bloquée ; le reste de l'application n'est pas touché.
+
 ## 7. Sécurité (à faire une fois dans la console Firebase, conseillé)
 
 1. Publier les règles de `firestore.rules` chaque fois qu'elles changent (**Firestore Database** > **Règles** > **Publier**).
@@ -85,7 +95,7 @@ Données Firestore :
 - `config/setup` : propriétaire de l'installation (premier compte = administrateur).
 - `users/<uid>` : nom, identifiant, rôle (`admin` ou `agent`), zones, actif ; `users/<uid>/rounds/<id>` : ses tours de ligne.
 - `zones/<id>`, `machines/<id>`, `operators/<id>`, `categories/<id>`, `settings/<clé>` : référentiels.
-- `zones/<zone>/inspections/<id>`, `zones/<zone>/deviations/<id>`, `zones/<zone>/photos/<id>` : saisies et photos de chaque zone.
+- `zones/<zone>/inspections/<id>`, `zones/<zone>/deviations/<id>`, `zones/<zone>/constats/<id>`, `zones/<zone>/photos/<id>` : saisies et photos de chaque zone.
 
 Chaque document synchronisé porte `syncAt` (heure du serveur), `by` (auteur de l'écriture) et `deleted` (suppression transmise aux autres appareils).
 

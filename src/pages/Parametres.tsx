@@ -9,15 +9,15 @@ import { deleteZone, saveZone } from '../lib/repo';
 import { buildBackup, restoreBackup, validateBackup, TABLE_LABELS, type Validation, type TableName } from '../lib/backup';
 import { fetchPhotos } from '../lib/sync';
 import { AccountsAdmin, MyAccount } from '../components/Accounts';
-import type { Deviation } from '../types';
+import type { Constat, Deviation } from '../types';
 import { downloadBlob } from '../lib/download';
 import { EXTRA_COLORS, SEVERITIES } from '../lib/defaults';
 import type { Category, Shift } from '../types';
 import { cx, uid } from '../lib/utils';
 import ImportBase from '../components/ImportBase';
 
-async function exportBackupFile(devs: Deviation[]) {
-  await fetchPhotos(devs); // photos chargées depuis Firebase pour qu'elles soient dans le fichier
+async function exportBackupFile(devs: Deviation[], constats: Constat[]) {
+  await fetchPhotos(devs, constats); // photos chargées depuis Firebase pour qu'elles soient dans le fichier
   const b = await buildBackup();
   const blob = new Blob([JSON.stringify(b)], { type: 'application/json' });
   const stamp = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', 'h');
@@ -64,7 +64,7 @@ export default function Parametres() {
   }
   async function doExport() {
     setBusy('export');
-    try { await exportBackupFile(data.deviations); toast('Sauvegarde exportée'); } catch (e) { toast((e as Error).message || 'Export impossible', 'error'); } finally { setBusy(''); }
+    try { await exportBackupFile(data.deviations, data.constats); toast('Sauvegarde exportée'); } catch (e) { toast((e as Error).message || 'Export impossible', 'error'); } finally { setBusy(''); }
   }
 
   return (

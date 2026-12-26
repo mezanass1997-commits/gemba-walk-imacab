@@ -15,8 +15,9 @@ export function useData() {
   const categories = useLiveQuery(() => db.categories.orderBy('order').toArray(), []);
   const inspections = useLiveQuery(() => db.inspections.toArray(), []);
   const deviations = useLiveQuery(() => db.deviations.toArray(), []);
+  const constats = useLiveQuery(() => db.constats.toArray(), []);
   const session = useSession();
-  const loading = !machines || !operators || !zones || !categories || !inspections || !deviations;
+  const loading = !machines || !operators || !zones || !categories || !inspections || !deviations || !constats;
   const sortByName = <T extends { name: string }>(a: T[]) => [...a].sort((x, y) => x.name.localeCompare(y.name, 'fr', { numeric: true }));
   // Agent 5S : seulement les zones de son compte (l'administrateur voit tout)
   const allowed = allowedZones(session.profile);
@@ -31,7 +32,8 @@ export function useData() {
     categories: categories ?? [],
     inspections: (inspections ?? []).filter((i) => inZone(i.zoneId)),
     // ancien statut « Ouvert » lu comme « En cours »
-    deviations: (deviations ?? []).filter((d) => inZone(d.zoneId)).map((d) => (d.status === 'ouvert' ? { ...d, status: 'en_cours' as const } : d))
+    deviations: (deviations ?? []).filter((d) => inZone(d.zoneId)).map((d) => (d.status === 'ouvert' ? { ...d, status: 'en_cours' as const } : d)),
+    constats: (constats ?? []).filter((c) => inZone(c.zoneId))
   };
 }
 export type AppData = ReturnType<typeof useData>;

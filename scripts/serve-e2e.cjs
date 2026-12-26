@@ -9,6 +9,6 @@ const srv = http.createServer((req, res) => {
   if (!f.startsWith(root) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
 }).listen(4174, () => {
-  const t = spawn(process.execPath, [path.join(__dirname, '../tests/e2e/e2e.cjs'), 'http://localhost:4174/gemba-walk-imacab/'], { stdio: 'inherit' });
+  const t = spawn(process.execPath, [path.join(__dirname, '../tests/e2e', process.argv[2] || 'e2e.cjs'), 'http://localhost:4174/gemba-walk-imacab/'], { stdio: 'inherit' });
   t.on('exit', (c) => { srv.close(); process.exit(c); });
 });

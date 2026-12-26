@@ -1,3 +1,4 @@
+import type { Table } from 'dexie';
 import { db } from '../db';
 import type { Category, Deviation, Inspection, Machine, Operator, Round, Shift, Zone } from '../types';
 import { nowISO, today, uid } from './utils';
@@ -8,9 +9,9 @@ import { addNames, cleanNames, participantsOf, removeName } from './participants
 /** Identifiant fixe d'une inspection : deux agents qui ouvrent la même machine au même poste partagent la même fiche */
 export const inspectionId = (date: string, shiftId: string, machineId: string) => `${date}_${shiftId}_${machineId}`.replace(/\//g, '-');
 
-async function nextRef(prefix: 'INS' | 'EC', date: string): Promise<string> {
+export async function nextRef(prefix: 'INS' | 'EC' | 'CA', date: string): Promise<string> {
   const base = `${prefix}-${date.replace(/-/g, '')}-`;
-  const table = prefix === 'INS' ? db.inspections : db.deviations;
+  const table: Table<any, string> = prefix === 'INS' ? db.inspections : prefix === 'CA' ? db.constats : db.deviations;
   const sameDay = await table.where('date').equals(date).toArray();
   let max = 0;
   for (const r of sameDay as { ref: string }[]) {
