@@ -1,8 +1,8 @@
 import type { Category, Deviation, Inspection, Machine, Operator, Severity, DevStatus, CategoryKey } from '../types';
-import { pct, addDays, parseISODate, toISODate } from './utils';
+import { pad, pct, addDays, parseISODate, toISODate } from './utils';
 import { isCritical } from './defaults';
 import { opIdsOf, opsOf } from './operators';
-import { mondayOf, weekKey, weekLabel, type TourKind } from './hebdo';
+import { isoWeek, mondayOf, weekLabel, weekShort, type TourKind } from './hebdo';
 
 export type Period = 'today' | 'yesterday' | 'week' | 'month' | 'monthpick' | 'weekpick' | 'custom' | 'all';
 
@@ -257,11 +257,20 @@ export function describeRange(f: Filters, todayStr: string): string {
   return `${r.from ? 'du ' + fr(r.from) : 'depuis le début'} ${r.to ? 'au ' + fr(r.to) : "jusqu'à aujourd'hui"}`;
 }
 
-/** Partie « période » du nom des rapports : 2026-12-26, 2026-12 (mois) ou Hebdo_2026-S52 */
+/** Titre des rapports : « Rapport Gemba Walk », ou « Rapport Gemba Walk – Semaine 52 » pour la tour de la semaine */
+export function reportTitle(f: Filters, todayStr: string, kind: TourKind = 'jour'): string {
+  if (kind !== 'hebdo') return 'Rapport Gemba Walk';
+  const from = resolveRange(f, todayStr).from;
+  if (f.period === 'weekpick' && from) return `Rapport Gemba Walk – ${weekShort(from)}`;
+  if ((f.period === 'monthpick' || f.period === 'month') && from) return `Rapport Gemba Walk – Semaines de ${monthLabel(from.slice(0, 7))}`;
+  return 'Rapport Gemba Walk – Toutes les semaines';
+}
+/** Partie « période » du nom des rapports : 2026-12-26, 2026-12 (mois), Semaine_52_2026 ou Semaines_2026-12 */
 export function fileStamp(f: Filters, todayStr: string, kind: TourKind = 'jour'): string {
   const from = resolveRange(f, todayStr).from;
-  const part = f.period === 'monthpick' && from ? from.slice(0, 7) : f.period === 'weekpick' && from ? weekKey(from) : todayStr;
-  return (kind === 'hebdo' ? 'Hebdo_' : '') + part;
+  if (kind === 'hebdo' && f.period === 'weekpick' && from) { const w = isoWeek(from); return `Semaine_${pad(w.week)}_${w.year}`; }
+  const part = from && (f.period === 'monthpick' || (kind === 'hebdo' && f.period === 'month')) ? from.slice(0, 7) : todayStr;
+  return (kind === 'hebdo' ? 'Semaines_' : '') + part;
 }
 
 /* ---------- Mois ---------- */

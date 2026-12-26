@@ -59,7 +59,7 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   ok('Page hebdomadaire vide malgré la tour journalière', (await text(u, 'tour-progress')).startsWith('0/2') && (await text(u, 'tour-devcount')) === '0');
   const week = (await text(u, 'week-label')); ok('Semaine en cours affichée, semaine suivante bloquée', /^Semaine \d+ · en cours$/.test(week) && await u.getByLabel('Semaine suivante').isDisabled(), week);
   await u.getByTestId('participants-edit').click(); await u.getByTestId('participant-input').fill('A. Chef – Production'); await u.getByTestId('participants-done').click();
-  await addDev(u, 'Extrudeuse 1', 'Zone encombrée hebdo', '100 %', 'pwa-192.png');
+  await addDev(u, 'Extrudeuse 1', 'Zone encombrée sem', '100 %', 'pwa-192.png');
   ok('Écart hebdomadaire enregistré', (await text(u, 'tour-devcount')) === '1'); await U.shot('h1-saisie');
   // le collègue voit la même tour de la semaine et la complète
   await t.goto(URL + '#/hebdo');
@@ -75,15 +75,15 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   ok('Semaine précédente : tour vide', await until(async () => (await text(u, 'tour-progress')).startsWith('0/2')) && !(await text(u, 'week-label')).includes('en cours'));
   await addDev(u, 'Extrudeuse 2', 'Ancien écart', '50 %'); await u.getByLabel('Semaine suivante').click(); ok('Retour à la semaine en cours : 1 écart', await until(async () => (await text(u, 'tour-devcount')) === '1'));
   await u.getByTestId('finish-tour').click(); ok('Résumé de la tour hebdomadaire', await vis(u.getByText('Résumé de la tour hebdomadaire')) && (await text(u, 'summary-kpis')).includes('2/2')); await U.shot('h2-resume');
-  await u.getByTestId('summary-report').click(); ok('Résumé → rapport hebdomadaire', await vis(u.getByRole('heading', { name: 'Rapport hebdomadaire' })));
+  await u.getByTestId('summary-report').click(); ok('Résumé → rapport de la semaine', await vis(u.getByRole('heading', { name: /^Rapport Gemba Walk – Semaine \d+$/ })));
 
   // --- Indicateurs et écarts
   await a.goto(URL + '#/hebdo/indicateurs');
   ok('Indicateurs hebdo : semaine en cours', await until(async () => (await text(a, 'kpi-total')) === '1' && (await text(a, 'kpi-critical')) === '1')); await A.shot('h3-indicateurs');
   await a.getByTestId('week-select').selectOption({ index: 1 }); ok('Indicateurs : semaine précédente au choix', await until(async () => (await text(a, 'kpi-total')) === '1' && (await text(a, 'kpi-critical')) === '0'));
   await a.getByTestId('period-all').click(); ok('Indicateurs : toutes les semaines + évolution', await until(async () => (await text(a, 'kpi-total')) === '2') && await vis(a.getByText('Évolution par semaine')));
-  await a.getByTestId('mi-row').filter({ hasText: 'Extrudeuse 1' }).first().click(); ok('Fiche machine ouverte sur l’hebdomadaire', await vis(a.getByTestId('deviation-card').filter({ hasText: 'Zone encombrée hebdo' })) && !(await a.getByTestId('deviation-card').filter({ hasText: 'Sol sale jour' }).count()));
-  await a.getByTestId('detail-kind').getByRole('button', { name: 'Tour journalière' }).click(); ok('Fiche machine : bascule vers la journalière', await vis(a.getByTestId('deviation-card').filter({ hasText: 'Sol sale jour' })) && !(await a.getByTestId('deviation-card').filter({ hasText: 'Zone encombrée hebdo' }).count()));
+  await a.getByTestId('mi-row').filter({ hasText: 'Extrudeuse 1' }).first().click(); ok('Fiche machine ouverte sur l’hebdomadaire', await vis(a.getByTestId('deviation-card').filter({ hasText: 'Zone encombrée sem' })) && !(await a.getByTestId('deviation-card').filter({ hasText: 'Sol sale jour' }).count()));
+  await a.getByTestId('detail-kind').getByRole('button', { name: 'Tour journalière' }).click(); ok('Fiche machine : bascule vers la journalière', await vis(a.getByTestId('deviation-card').filter({ hasText: 'Sol sale jour' })) && !(await a.getByTestId('deviation-card').filter({ hasText: 'Zone encombrée sem' }).count()));
   await a.goto(URL + '#/hebdo/historique'); await a.getByTestId('period-all').click(); ok('Écarts hebdomadaires : 2', await until(async () => (await a.getByTestId('deviation-card').count()) === 2)); await A.shot('h4-ecarts');
   await a.getByTestId('deviation-card').filter({ hasText: 'Zone encombrée' }).click(); ok('Détail : semaine et jour de saisie, photo', await vis(a.getByText('Tour hebdomadaire').last()) && await vis(a.getByText(/^Semaine \d+ \(/).last()) && await vis(a.getByAltText("Photo de l'écart")));
   await a.getByRole('button', { name: 'Fermer' }).last().click();
@@ -92,12 +92,12 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   await a.goto(URL + '#/hebdo/rapport'); await a.getByTestId('export-format').getByRole('button', { name: 'Excel' }).click(); await A.shot('h5-rapport');
   const save = async (p, id) => { const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.getByTestId(id).click()]); const f = path.join(OUT, dl.suggestedFilename()); await dl.saveAs(f); return { name: dl.suggestedFilename(), f }; };
   const x = await save(a, 'export-excel'); const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(x.f); const e = wb.getWorksheet('ECARTS');
-  ok('Excel hebdo : nom, 1 écart de la semaine, photo', /^IMACAB_Gemba_Walk_Hebdo_\d{4}-S\d{2}\.xlsx$/.test(x.name) && e.actualRowCount === 2 && e.getCell('J2').value === 'Zone encombrée hebdo' && e.getImages().length === 1 && !!wb.getWorksheet('PAR SEMAINE'), x.name);
+  ok('Excel hebdo : nom, 1 écart de la semaine, photo', /^IMACAB_Gemba_Walk_Semaine_\d{2}_\d{4}\.xlsx$/.test(x.name) && /^RAPPORT GEMBA WALK – SEMAINE \d+$/.test(wb.getWorksheet('DASHBOARD').getCell('B1').value) && e.actualRowCount === 2 && e.getCell('J2').value === 'Zone encombrée sem' && e.getImages().length === 1 && !!wb.getWorksheet('PAR SEMAINE'), x.name);
   await a.getByTestId('export-format').getByRole('button', { name: 'PowerPoint' }).click(); const pp = await save(a, 'export-ppt'); const z = await JSZip.loadAsync(fs.readFileSync(pp.f));
   const slides = (await Promise.all(Object.keys(z.files).filter((n) => /slides\/slide\d+\.xml$/.test(n)).map((n) => z.file(n).async('string')))).join(' ').replace(/<[^>]+>/g, ' ');
-  ok('PowerPoint hebdo : titre, participants, seulement l’hebdomadaire', /_Hebdo_\d{4}-S\d{2}\.pptx$/.test(pp.name) && slides.includes('Rapport Tour hebdomadaire') && slides.includes('A. Chef') && slides.includes('Zone encombrée hebdo') && !slides.includes('Sol sale jour') && !slides.includes('Ancien écart'), pp.name);
+  ok('PowerPoint hebdo : titre, participants, seulement l’hebdomadaire', /_Semaine_\d{2}_\d{4}\.pptx$/.test(pp.name) && /Rapport Gemba Walk – Semaine \d+/.test(slides) && !/hebdomadaire/i.test(slides) && slides.includes('A. Chef') && slides.includes('Zone encombrée sem') && !slides.includes('Sol sale jour') && !slides.includes('Ancien écart'), pp.name);
   await a.goto(URL + '#/export'); await a.getByTestId('export-format').getByRole('button', { name: 'Excel' }).click(); const dj = await save(a, 'export-excel'); const wj = new ExcelJS.Workbook(); await wj.xlsx.readFile(dj.f);
-  ok('Excel journalier : sans l’hebdomadaire', wj.getWorksheet('ECARTS').actualRowCount === 2 && wj.getWorksheet('ECARTS').getCell('J2').value === 'Sol sale jour' && !dj.name.includes('Hebdo'), dj.name);
+  ok('Excel journalier : sans l’hebdomadaire', wj.getWorksheet('ECARTS').actualRowCount === 2 && wj.getWorksheet('ECARTS').getCell('J2').value === 'Sol sale jour' && !dj.name.includes('Semaine'), dj.name);
 
   // --- Hors ligne
   await u.evaluate(() => navigator.serviceWorker.ready); await U.c.setOffline(true); await u.goto(URL + '#/hebdo'); await addDev(u, 'Extrudeuse 1', 'Écart hors ligne', '25 %'); await U.c.setOffline(false);

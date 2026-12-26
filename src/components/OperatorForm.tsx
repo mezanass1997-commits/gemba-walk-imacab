@@ -12,6 +12,8 @@ export default function OperatorForm({ open, onClose, operator, machines, zones,
   const agent = !!profile && profile.role !== 'admin';
   const [f, setF] = useState({ name: '', matricule: '', machineIds: [] as string[], zoneId: '', active: true });
   const [err, setErr] = useState('');
+  // toujours à partir du dernier état : une frappe à l'ouverture n'efface pas la présélection (machine, zone…)
+  const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
   useEffect(() => {
     if (!open) return;
     setErr('');
@@ -27,7 +29,7 @@ export default function OperatorForm({ open, onClose, operator, machines, zones,
     await saveOperator({ ...(operator ? { id: operator.id } : {}), name: f.name.trim(), matricule: f.matricule.trim(), machineIds: f.machineIds, zoneId, active: f.active });
     toast(operator ? 'Opérateur modifié' : 'Opérateur ajouté'); onClose();
   }
-  const toggle = (id: string) => setF({ ...f, machineIds: f.machineIds.includes(id) ? f.machineIds.filter((x) => x !== id) : [...f.machineIds, id] });
+  const toggle = (id: string) => setF((x) => ({ ...x, machineIds: x.machineIds.includes(id) ? x.machineIds.filter((y) => y !== id) : [...x.machineIds, id] }));
   const groups = [...zones.map((z) => ({ id: z.id, name: z.name })), { id: null as string | null, name: 'Sans zone' }]
     .map((z) => ({ ...z, machines: machines.filter((m) => m.zoneId === z.id && (m.active || f.machineIds.includes(m.id))) }))
     .filter((g) => g.machines.length);
@@ -35,8 +37,8 @@ export default function OperatorForm({ open, onClose, operator, machines, zones,
     <Modal open={open} onClose={onClose} title={operator ? "Modifier l'opérateur" : 'Nouvel opérateur'}
       footer={<><button className="btn-secondary flex-1" onClick={onClose}>Annuler</button><button className="btn-primary flex-1" onClick={save} data-testid="operator-save">Enregistrer</button></>}>
       <div className="space-y-3">
-        <Field label="Nom complet *"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Prénom Nom" data-testid="operator-name" /></Field>
-        <Field label="Matricule (facultatif)"><input className="input" value={f.matricule} onChange={(e) => setF({ ...f, matricule: e.target.value })} data-testid="operator-matricule" /></Field>
+        <Field label="Nom complet *"><input className="input" value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="Prénom Nom" data-testid="operator-name" /></Field>
+        <Field label="Matricule (facultatif)"><input className="input" value={f.matricule} onChange={(e) => set({ matricule: e.target.value })} data-testid="operator-matricule" /></Field>
         <div>
           <span className="label">Machines / postes ({f.machineIds.length} sélectionné{f.machineIds.length > 1 ? 's' : ''})</span>
           <p className="text-xs text-slate-500 mb-2">Ces opérateurs sont proposés en premier lors de la tour de ligne. Plusieurs choix possibles.</p>
@@ -57,11 +59,11 @@ export default function OperatorForm({ open, onClose, operator, machines, zones,
           </div>
         </div>
         <Field label={agent ? 'Zone de production' : 'Zone de production (facultatif)'}>
-          <select className="input" value={f.zoneId} onChange={(e) => setF({ ...f, zoneId: e.target.value })} data-testid="operator-zone">
+          <select className="input" value={f.zoneId} onChange={(e) => set({ zoneId: e.target.value })} data-testid="operator-zone">
             {!agent && <option value="">— Selon la machine —</option>}{zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
           </select>
         </Field>
-        <label className="flex items-center gap-3 py-2"><input type="checkbox" className="w-6 h-6 accent-brand-600" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /><span className="font-semibold">Opérateur actif</span></label>
+        <label className="flex items-center gap-3 py-2"><input type="checkbox" className="w-6 h-6 accent-brand-600" checked={f.active} onChange={(e) => set({ active: e.target.checked })} /><span className="font-semibold">Opérateur actif</span></label>
         {err && <div className="text-red-600 font-semibold text-sm" role="alert">{err}</div>}
       </div>
     </Modal>

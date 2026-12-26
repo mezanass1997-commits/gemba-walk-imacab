@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FileSpreadsheet, Presentation, Share2, Loader2, Database, CheckCircle2 } from 'lucide-react';
 import { useData, useShifts } from '../hooks';
-import { computeStats, describeRange, EMPTY_FILTERS, type Filters } from '../lib/stats';
+import { computeStats, describeRange, reportTitle, EMPTY_FILTERS, type Filters } from '../lib/stats';
 import FilterBar, { HEBDO_BAR } from '../components/FilterBar';
 import type { TourKind } from '../lib/hebdo';
 import { PageHeader, Segmented, useToast } from '../components/ui';
@@ -45,7 +45,7 @@ export default function ExportPage({ kind = 'jour' }: { kind?: TourKind }) {
 
   async function exportReport() {
     setBusy(true);
-    const label = scope === 'all' ? 'Toutes les données' : hebdo ? 'Tour hebdomadaire' : 'Données filtrées';
+    const label = hebdo ? '' : scope === 'all' ? 'Toutes les données' : 'Données filtrées';
     try {
       const devs = computeStats(data, eff, today()).devs;
       const logo = await loadLogo();
@@ -62,7 +62,7 @@ export default function ExportPage({ kind = 'jour' }: { kind?: TourKind }) {
 
   return (
     <div>
-      <PageHeader title={hebdo ? 'Rapport hebdomadaire' : 'Export du rapport'} subtitle={hebdo ? 'Excel ou PowerPoint, seulement avec la tour hebdomadaire' : 'Rapport Excel (.xlsx) ou présentation PowerPoint (.pptx) de la tour journalière'} />
+      <PageHeader title={hebdo ? reportTitle(eff, today(), kind) : 'Export du rapport'} subtitle={hebdo ? 'Excel ou PowerPoint, seulement avec les écarts de la tour de la semaine' : 'Rapport Excel (.xlsx) ou présentation PowerPoint (.pptx) de la tour journalière'} />
       <div className="card p-4 mb-3">
         <div className="label">Format du rapport</div>
         <Segmented value={format} onChange={setFormat} options={[{ id: 'xlsx', label: 'Excel' }, { id: 'pptx', label: 'PowerPoint' }]} testid="export-format" />

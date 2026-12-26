@@ -1,5 +1,5 @@
 import type { Deviation } from '../types';
-import { computeStats, describeRange, fileStamp, type Filters } from './stats';
+import { computeStats, describeRange, fileStamp, reportTitle, resolveRange, type Filters } from './stats';
 import { enteredOn, weekKey, weekShort, type TourKind } from './hebdo';
 import { SEVERITIES, isCritical, statusLabel } from './defaults';
 import { frDate, nowTime, today } from './utils';
@@ -49,11 +49,12 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
   const stats = computeStats(input, filters, todayStr);
   const devs = stats.devs;
   const hebdo = opts.kind === 'hebdo';
-  const report = hebdo ? 'Rapport Tour hebdomadaire' : 'Rapport Gemba Walk';
+  const report = reportTitle(filters, todayStr, opts.kind);
+  const byWeek = hebdo && filters.period === 'weekpick';
   const period = describeRange(filters, todayStr);
   const generated = `Généré le ${frDate(todayStr)} à ${nowTime()}`;
   /** Période + périmètre, sans répéter « Toutes les données » */
-  const scopeInfo = period === scopeLabel ? period : `${period}  ·  ${scopeLabel}`;
+  const scopeInfo = period === scopeLabel || !scopeLabel ? period : `${period}  ·  ${scopeLabel}`;
   const photos = opts.photos ?? new Map<string, Thumb>();
   const logo = opts.logo ?? null;
 
@@ -61,7 +62,7 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
   pptx.layout = 'LAYOUT_WIDE';
   pptx.author = 'IMACAB Gemba Walk';
   pptx.company = 'IMACAB';
-  pptx.title = `${report} – ${period}`;
+  pptx.title = hebdo ? report : `${report} – ${period}`;
   pptx.theme = { headFontFace: FONT, bodyFontFace: FONT };
 
   // Gabarit des diapositives de contenu : bandeau, logo, pied de page, numéro
@@ -102,9 +103,10 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
       s.addShape('roundRect', { x: 0.9, y: 0.8, w: w + 0.5, h: h + 0.4, rectRadius: 0.12, fill: { color: COL.white }, line: { color: COL.white } });
       s.addImage({ data: imgData(logo.dataUrl), x: 1.15, y: 1.0, w, h });
     }
-    s.addText(report, { x: 0.9, y: 2.75, w: 11.5, h: 1.0, fontFace: FONT, fontSize: 46, bold: true, color: COL.white, margin: 0 });
-    s.addText(period, { x: 0.9, y: 3.75, w: 11.5, h: 0.7, fontFace: FONT, fontSize: 28, color: 'C7D2FE', margin: 0 });
-    s.addText(`Tour de ligne${hebdo ? ' hebdomadaire' : ''} – écarts constatés, actions et résultats`, { x: 0.9, y: 4.55, w: 11.5, h: 0.5, fontFace: FONT, fontSize: 16, color: 'E0E7FF', margin: 0 });
+    s.addText(report, { x: 0.9, y: 2.75, w: 11.5, h: 1.0, fontFace: FONT, fontSize: report.length > 34 ? 32 : 46, bold: true, color: COL.white, margin: 0 });
+    const range = resolveRange(filters, todayStr);
+    s.addText(byWeek ? `Du ${frDate(range.from)} au ${frDate(range.to)}` : period, { x: 0.9, y: 3.75, w: 11.5, h: 0.7, fontFace: FONT, fontSize: 28, color: 'C7D2FE', margin: 0 });
+    s.addText('Tour de ligne – écarts constatés, actions et résultats', { x: 0.9, y: 4.55, w: 11.5, h: 0.5, fontFace: FONT, fontSize: 16, color: 'E0E7FF', margin: 0 });
     const who = participantsText(stats.insps);
     if (who) s.addText([{ text: 'Participants : ', options: { bold: true, color: COL.white } }, { text: who, options: { color: 'E0E7FF' } }],
       { x: 0.9, y: 5.2, w: 11.5, h: 1.2, fontFace: FONT, fontSize: 15, valign: 'top', margin: 0 });
@@ -115,7 +117,7 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
   const resolved = stats.byStatus.find((x) => x.id === 'resolu')?.count ?? 0;
   {
     const s = pptx.addSlide({ masterName: 'GW' });
-    header(s, hebdo && filters.period === 'weekpick' ? 'Synthèse de la semaine' : 'Synthèse de la période', `${period}  ·  ${stats.inspectedMachines} machine(s) inspectée(s) sur ${stats.totalMachines}`);
+    header(s, byWeek ? 'Synthèse de la semaine' : 'Synthèse de la période', `${period}  ·  ${stats.inspectedMachines} machine(s) inspectée(s) sur ${stats.totalMachines}`);
     const tiles: [string, string, string][] = [
       ['Écarts relevés', String(stats.totalDeviations), COL.navy],
       ['Non soldés', String(stats.openDeviations), COL.red],

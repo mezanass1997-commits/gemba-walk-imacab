@@ -5,7 +5,7 @@ import { db, onLocalChange } from '../../src/db';
 import { resetAllData } from '../../src/lib/backup';
 import { enteredOn, HEBDO, isoWeek, mondayOf, ofKind, weekKey, weekLabel, weekOptions, whenText } from '../../src/lib/hebdo';
 import { addParticipants, getOrCreateInspection, markCompliant, resolveDeviation, saveDeviation } from '../../src/lib/repo';
-import { computeStats, describeRange, EMPTY_FILTERS, fileStamp, resolveRange } from '../../src/lib/stats';
+import { computeStats, describeRange, EMPTY_FILTERS, fileStamp, reportTitle, resolveRange } from '../../src/lib/stats';
 import { buildWorkbook } from '../../src/lib/excel';
 import type { Machine } from '../../src/types';
 
@@ -43,7 +43,9 @@ describe('semaines', () => {
     expect(describeRange({ ...f, week: '2026-12-14' }, '2026-12-23')).toBe('Semaine 51 (14/12 → 20/12/2026)');
     expect([fileStamp(f, '2026-12-23', 'hebdo'), fileStamp({ ...EMPTY_FILTERS, period: 'monthpick', month: '2026-11' }, '2026-12-23', 'hebdo'), fileStamp({ ...EMPTY_FILTERS, period: 'all' }, '2026-12-23', 'hebdo'),
       fileStamp({ ...EMPTY_FILTERS, period: 'monthpick', month: '2026-11' }, '2026-12-23'), fileStamp({ ...EMPTY_FILTERS, period: 'custom', from: '2026-12-01' }, '2026-12-23')])
-      .toEqual(['Hebdo_2026-S52', 'Hebdo_2026-11', 'Hebdo_2026-12-23', '2026-11', '2026-12-23']);
+      .toEqual(['Semaine_52_2026', 'Semaines_2026-11', 'Semaines_2026-12-23', '2026-11', '2026-12-23']);
+    expect([reportTitle(f, '2026-12-23', 'hebdo'), reportTitle({ ...f, week: '2027-01-04' }, '2027-01-05', 'hebdo'), reportTitle({ ...EMPTY_FILTERS, period: 'monthpick', month: '2026-11' }, '2026-12-23', 'hebdo'), reportTitle({ ...EMPTY_FILTERS, period: 'all' }, '2026-12-23', 'hebdo'), reportTitle(f, '2026-12-23')])
+      .toEqual(['Rapport Gemba Walk – Semaine 52', 'Rapport Gemba Walk – Semaine 1', 'Rapport Gemba Walk – Semaines de Novembre 2026', 'Rapport Gemba Walk – Toutes les semaines', 'Rapport Gemba Walk']);
   });
 });
 
@@ -81,11 +83,11 @@ describe('tour hebdomadaire séparée de la journalière', () => {
   });
   it('rapport Excel hebdomadaire : seulement la tour hebdomadaire, colonnes par semaine', async () => {
     await seed();
-    const r = await buildWorkbook(await input('hebdo'), { ...EMPTY_FILTERS, period: 'weekpick' }, 'Tour hebdomadaire', { kind: 'hebdo' });
-    expect(r.filename).toBe('IMACAB_Gemba_Walk_Hebdo_2026-S52.xlsx');
+    const r = await buildWorkbook(await input('hebdo'), { ...EMPTY_FILTERS, period: 'weekpick' }, '', { kind: 'hebdo' });
+    expect(r.filename).toBe('IMACAB_Gemba_Walk_Semaine_52_2026.xlsx');
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await r.blob.arrayBuffer());
     expect(wb.worksheets.map((s) => s.name)).toEqual(['DASHBOARD', 'ECARTS', 'MACHINES', 'OPERATEURS', 'STATISTIQUES', 'PAR SEMAINE', 'INSPECTIONS']);
-    expect(wb.getWorksheet('DASHBOARD')!.getCell('B1').value).toBe('GEMBA WALK – TOUR HEBDOMADAIRE'); expect(String(wb.getWorksheet('DASHBOARD')!.getCell('A2').value)).toContain('Semaine 52 (21/12 → 27/12/2026)');
+    expect(wb.getWorksheet('DASHBOARD')!.getCell('B1').value).toBe('RAPPORT GEMBA WALK – SEMAINE 52'); expect(String(wb.getWorksheet('DASHBOARD')!.getCell('A2').value)).toContain('Semaine 52 (21/12 → 27/12/2026)');
     const e = wb.getWorksheet('ECARTS')!; expect(e.actualRowCount).toBe(2);
     expect([e.getCell('B1').value, e.getCell('C1').value, e.getCell('C2').value, e.getCell('E1').value, (e.getCell('E2').value as Date).toISOString().slice(0, 10), e.getCell('J2').value]).toEqual(['Semaine du', 'Semaine', '2026-S52', 'Saisi le', '2026-12-23', 'Zone encombrée']);
     const s = wb.getWorksheet('PAR SEMAINE')!; expect([s.getCell('A2').value, s.getCell('B2').value, s.getCell('E2').value]).toEqual(['2026-S52', 2, 1]);

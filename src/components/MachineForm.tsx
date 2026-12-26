@@ -8,6 +8,8 @@ export default function MachineForm({ open, onClose, machine, zones }: { open: b
   const toast = useToast();
   const [f, setF] = useState({ code: '', name: '', zoneId: '', type: 'Extrudeuse', description: '', active: true });
   const [err, setErr] = useState('');
+  // toujours à partir du dernier état : une frappe à l'ouverture n'efface pas la présélection (machine, zone…)
+  const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
   useEffect(() => {
     if (open) { setErr(''); setF(machine ? { code: machine.code, name: machine.name, zoneId: machine.zoneId ?? '', type: machine.type, description: machine.description, active: machine.active } : { code: '', name: '', zoneId: zones[0]?.id ?? '', type: 'Extrudeuse', description: '', active: true }); }
   }, [open, machine?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -21,21 +23,21 @@ export default function MachineForm({ open, onClose, machine, zones }: { open: b
       footer={<><button className="btn-secondary flex-1" onClick={onClose}>Annuler</button><button className="btn-primary flex-1" onClick={save} data-testid="machine-save">Enregistrer</button></>}>
       <div className="space-y-3">
         <div className="grid grid-cols-3 gap-3">
-          <Field label="ID machine"><input className="input" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} placeholder="EXT-01" data-testid="machine-code" /></Field>
-          <div className="col-span-2"><Field label="Nom *"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Extrudeuse 1" data-testid="machine-name" /></Field></div>
+          <Field label="ID machine"><input className="input" value={f.code} onChange={(e) => set({ code: e.target.value })} placeholder="EXT-01" data-testid="machine-code" /></Field>
+          <div className="col-span-2"><Field label="Nom *"><input className="input" value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="Extrudeuse 1" data-testid="machine-name" /></Field></div>
         </div>
         <Field label="Zone de production">
-          <select className="input" value={f.zoneId} onChange={(e) => setF({ ...f, zoneId: e.target.value })} data-testid="machine-zone">
+          <select className="input" value={f.zoneId} onChange={(e) => set({ zoneId: e.target.value })} data-testid="machine-zone">
             <option value="">— Sans zone —</option>{zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
           </select>
         </Field>
         <Field label="Type de machine">
-          <select className="input" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} data-testid="machine-type">
+          <select className="input" value={f.type} onChange={(e) => set({ type: e.target.value })} data-testid="machine-type">
             {[...new Set([...MACHINE_TYPES, f.type])].map((t) => <option key={t}>{t}</option>)}
           </select>
         </Field>
-        <Field label="Description (facultatif)"><textarea className="input min-h-[70px]" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
-        <label className="flex items-center gap-3 py-2"><input type="checkbox" className="w-6 h-6 accent-brand-600" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /><span className="font-semibold">Machine active (incluse dans la tour de ligne)</span></label>
+        <Field label="Description (facultatif)"><textarea className="input min-h-[70px]" value={f.description} onChange={(e) => set({ description: e.target.value })} /></Field>
+        <label className="flex items-center gap-3 py-2"><input type="checkbox" className="w-6 h-6 accent-brand-600" checked={f.active} onChange={(e) => set({ active: e.target.checked })} /><span className="font-semibold">Machine active (incluse dans la tour de ligne)</span></label>
         {err && <div className="text-red-600 font-semibold text-sm" role="alert">{err}</div>}
       </div>
     </Modal>

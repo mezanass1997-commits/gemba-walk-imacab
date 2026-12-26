@@ -1,6 +1,6 @@
 import type ExcelJSType from 'exceljs';
 import type { Category, Deviation, Inspection, Machine, Operator, Zone } from '../types';
-import { computeStats, describeRange, fileStamp, monthKeyLabel, type Filters, type Stats } from './stats';
+import { computeStats, describeRange, fileStamp, monthKeyLabel, reportTitle, type Filters, type Stats } from './stats';
 import { enteredOn, weekKey, type TourKind } from './hebdo';
 import { isCritical } from './defaults';
 import { statusLabel, SEVERITIES } from './defaults';
@@ -151,7 +151,7 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   ws.columns = [{ width: 40 }, { width: 16 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 3 }];
   // En-tête : logo IMACAB + titre
   ws.mergeCells('B1:I1');
-  const t = ws.getCell('B1'); t.value = hebdo ? 'GEMBA WALK – TOUR HEBDOMADAIRE' : 'GEMBA WALK – RAPPORT DE PRODUCTION';
+  const t = ws.getCell('B1'); t.value = hebdo ? reportTitle(filters, todayStr, 'hebdo').toUpperCase() : 'GEMBA WALK – RAPPORT DE PRODUCTION';
   t.font = { bold: true, size: 18, color: { argb: C.dark } };
   t.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }; ws.getRow(1).height = 48;
   for (let c = 1; c <= 9; c++) ws.getRow(1).getCell(c).border = { bottom: { style: 'thick', color: { argb: 'FFD7141A' } } };
@@ -160,7 +160,7 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
     ws.addImage(wb.addImage({ base64: opts.logo.dataUrl, extension: 'png' }), { tl: { col: 0.08, row: 0.08 }, ext: { width: lw, height: lh } });
   } else ws.getCell('A1').value = 'IMACAB';
   ws.mergeCells('A2:I2');
-  const st = ws.getCell('A2'); st.value = `Période : ${describeRange(filters, todayStr)}   •   Périmètre : ${scopeLabel}   •   Généré le ${todayStr.split('-').reverse().join('/')} à ${nowTime()}`;
+  const st = ws.getCell('A2'); st.value = `Période : ${describeRange(filters, todayStr)}${scopeLabel ? `   •   Périmètre : ${scopeLabel}` : ''}   •   Généré le ${todayStr.split('-').reverse().join('/')} à ${nowTime()}`;
   st.font = { italic: true, color: { argb: 'FF475569' } };
 
   let r = 4;
