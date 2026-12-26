@@ -62,7 +62,7 @@ Technique : une fiche hebdomadaire est une fiche normale datée du lundi, avec l
 
 ## Page « Constat anomalie »
 
-Reprend la fiche papier « Fiche de traitement des déchets de production » : machine ou emplacement, type et quantité de déchet, description, jusqu'à 8 photos, causes et actions (responsable, délai, état), décision de la production, résultats, actions finales, validation.
+Reprend la fiche papier « Fiche de traitement des déchets de production » : machine ou emplacement, type et quantité de déchet, description, jusqu'à 8 photos, plan d'action (action, responsable, délai, état, cause en option), décision de la production, résultats, actions finales, validation.
 
 - **Agent 5S** : saisit des constats dans ses zones, modifie les siens, suit et solde les actions de sa zone, ajoute photos et résultats.
 - **Administrateur** : saisit en plus la décision et la validation (Responsable Production, Directeur Production), solde ou rouvre le constat. Un constat soldé n'est plus modifiable par les agents.

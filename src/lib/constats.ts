@@ -6,6 +6,8 @@ export const WASTE_TYPES = ['Cuivre', 'Aluminium', 'PVC', 'PR / PE', 'Câble'];
 export const OTHER_TYPE = 'Autre';
 export const DECISIONS = ['Recycler', 'Réutiliser', 'Vendre', 'Éliminer'];
 export const MAX_PHOTOS = 8;
+/** Limite des règles Firestore, par liste d'actions */
+export const MAX_ACTIONS = 60;
 export const constatStatusLabel = (s: ConstatStatus) => (s === 'solde' ? 'Soldé' : 'En cours');
 
 /* ---------- contrôle des données reçues ou importées ---------- */

@@ -93,7 +93,7 @@ export default function ConstatDetail() {
         )}
       </Card>
 
-      <Card n={2} title="Causes et actions"><ActionList c={c} kind="actions" canEdit={follow} /></Card>
+      <Card n={2} title="Plan d’action"><ActionList c={c} kind="actions" canEdit={follow} /></Card>
 
       <Card n={3} title="Décision de la production" action={decide && c.decision.length > 0 && small(() => setModal('decision'), 'Modifier', 'decision-edit')}>
         {c.decision.length > 0 ? (

@@ -74,12 +74,21 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   await u.getByTestId('constat-qte').fill('42,5'); await u.getByTestId('constat-article').fill('U1000 R2V'); await u.getByTestId('constat-lot').fill('OF-77');
   await u.getByTestId('constat-new-photo-gallery').setInputFiles([IMG('pwa-192.png'), IMG('pwa-512.png')]);
   ok('Deux photos choisies d’un coup dans la galerie', await until(async () => (await u.getByTestId('constat-new-photos').locator('img').count()) === 2));
-  await u.getByText('Position du déchet dans le poste').click(); await u.getByLabel('N° du déchet').fill('T-102');
+  ok('Position du déchet retirée, plan d’action directement visible', !(await u.getByText('Position du déchet').count()) && (await u.getByTestId('plan-row').count()) === 1);
+  await u.getByTestId('plan-text').fill('Trier le mélange'); await u.getByTestId('plan-resp').fill('Sara'); await u.getByTestId('plan-delai').fill('2999-02-01');
+  for (let i = 1; i < 5; i++) { await u.getByTestId('plan-add').click(); await u.getByTestId('plan-text').nth(i).fill('Action rapide ' + (i + 1)); }
+  await u.getByTestId('plan-add').click(); await u.getByTestId('plan-resp').nth(5).fill('Personne'); await u.getByTestId('constat-save').click();
+  ok('Contrôle : responsable sans action signalé', await vis(u.getByRole('alert').getByText('écrivez l’action 6')));
+  await u.getByRole('button', { name: 'Retirer l’action 6' }).click(); for (let i = 5; i > 1; i--) await u.getByRole('button', { name: 'Retirer l’action ' + i }).click();
+  await u.getByTestId('plan-add').click();   // ligne laissée vide : ignorée
+  await u.getByTestId('plan-text').first().scrollIntoViewIfNeeded(); await U.shot('c2b-plan');
   await U.shot('c2-formulaire');
   await u.getByTestId('constat-save').click(); await u.waitForURL(/#\/constats\/.+/);
   const ref = await u.getByTestId('constat-ref').textContent();
   ok('Constat enregistré avec sa référence', /^CA-\d{8}-001$/.test(ref), ref);
   ok('Photos de l’anomalie affichées', await until(async () => (await u.getByTestId('constat-photo').locator('img').count()) === 2));
+  ok('Plan d’action enregistré avec le constat', (await u.getByTestId('constat-actions').getByTestId('action-row').count()) === 1 && await vis(u.getByTestId('constat-actions').getByText('Trier le mélange')) && await vis(u.getByTestId('constat-actions').getByText('Sara')));
+  await u.getByTestId('action-toggle').first().click(); await u.getByTestId('constat-actions').getByRole('button', { name: 'Modifier l’action' }).first().click(); await u.getByRole('button', { name: 'Supprimer l’action' }).click(); await u.getByTestId('confirm-ok').click(); await until(async () => (await u.getByTestId('action-row').count()) === 0);
   ok('Agent : pas de saisie de décision ni de validation', !(await u.getByTestId('decision-add').count()) && !(await u.getByTestId('validation-open').count()) && await vis(u.getByText('En attente de la décision')));
 
   // --- Actions
@@ -125,7 +134,7 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   const [dl] = await Promise.all([a.waitForEvent('download'), a.getByTestId('constat-fiche').click()]);
   const f = path.join(OUT, dl.suggestedFilename()); await dl.saveAs(f);
   const z = await JSZip.loadAsync(fs.readFileSync(f)); const x = (await z.file('word/document.xml').async('string')).replace(/<[^>]+>/g, '');
-  ok('Fiche Word : nom, contenu et 3 photos', dl.suggestedFilename() === `Constat_anomalie_${ref}.docx` && ['EXT-01 – Extrudeuse 1', 'OF-78', 'Recycler ☒', 'Resp Prod', 'Dir Prod', 'Changer le filtre', 'T-102', '&lt; 10 kg'].every((s) => x.includes(s)) && Object.keys(z.files).filter((n) => /media\/photo\d/.test(n)).length === 3 && !x.includes('{{'), dl.suggestedFilename());
+  ok('Fiche Word : nom, contenu et 3 photos', dl.suggestedFilename() === `Constat_anomalie_${ref}.docx` && ['EXT-01 – Extrudeuse 1', 'OF-78', 'Recycler ☒', 'Resp Prod', 'Dir Prod', 'Changer le filtre', '&lt; 10 kg'].every((s) => x.includes(s)) && Object.keys(z.files).filter((n) => /media\/photo\d/.test(n)).length === 3 && !x.includes('{{'), dl.suggestedFilename());
   await A.shot('c6-detail', true); ok('Détail : pas de débordement sur téléphone', await noOverflow(a));
 
   await a.getByTestId('validation-open').click();

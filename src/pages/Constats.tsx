@@ -83,7 +83,7 @@ export default function Constats() {
               </Link>
             </li>
           ))}</ul>
-        ) : <Empty icon={<ClipboardList size={40} />} title="Aucune action pour ce filtre" text="Les actions s’ajoutent dans chaque constat (causes et actions, actions finales)." />
+        ) : <Empty icon={<ClipboardList size={40} />} title="Aucune action pour ce filtre" text="Les actions s’ajoutent dans chaque constat (plan d’action, actions finales)." />
       )}
       {creating && <ConstatForm data={data} onClose={() => setCreating(false)} onSaved={(id) => nav(`/constats/${id}`)} />}
     </div>

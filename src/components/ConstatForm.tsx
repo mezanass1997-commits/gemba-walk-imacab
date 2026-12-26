@@ -1,14 +1,16 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronDown, Save, X } from 'lucide-react';
+import { Check, Plus, Save, Trash2, X } from 'lucide-react';
 import { Field, Modal, useToast } from './ui';
 import { AddPhotos } from './ConstatPhotos';
 import { createConstat, updateConstatInfo, type ConstatInfo } from '../lib/constatRepo';
-import { MAX_PHOTOS, OTHER_TYPE, parseKg, WASTE_TYPES } from '../lib/constats';
+import { MAX_ACTIONS, MAX_PHOTOS, OTHER_TYPE, parseKg, WASTE_TYPES } from '../lib/constats';
 import type { AppData } from '../hooks';
 import type { Constat } from '../types';
-import { cx, nowTime, today } from '../lib/utils';
+import { cx, nowTime, today, uid } from '../lib/utils';
 
 const PLACE = '__place__';
+interface PlanRow { key: string; action: string; responsable: string; delai: string; }
+const blank = (): PlanRow => ({ key: uid(), action: '', responsable: '', delai: '' });
 
 /** Nouveau constat d'anomalie, ou modification de ses informations */
 export default function ConstatForm({ data, editing, onClose, onSaved }: { data: AppData; editing?: Constat; onClose: () => void; onSaved?: (id: string) => void }) {
@@ -21,10 +23,13 @@ export default function ConstatForm({ data, editing, onClose, onSaved }: { data:
     article: editing?.article ?? '', lot: editing?.lot ?? '', contenaire: editing?.contenaire ?? '',
     quantite: editing?.quantite != null ? String(editing.quantite).replace('.', ',') : '',
     types: editing?.types ?? [] as string[], typeAutre: editing?.typeAutre ?? '',
-    posNum: editing?.posNum ?? ['', '', ''], posSpec: editing?.posSpec ?? ['', '', ''], description: editing?.description ?? ''
+    description: editing?.description ?? ''
   }));
   const [photos, setPhotos] = useState<string[]>([]);
-  const [pos, setPos] = useState(!!editing && [...editing.posNum, ...editing.posSpec].some(Boolean));
+  // Plan d'action : autant de lignes que nécessaire, une ligne vide est ignorée
+  const [plan, setPlan] = useState<PlanRow[]>(() => [blank()]);
+  const setRow = (key: string, p: Partial<PlanRow>) => { setPlan((l) => l.map((x) => (x.key === key ? { ...x, ...p } : x))); setErr(''); };
+  const filled = plan.filter((a) => a.action.trim() || a.responsable.trim() || a.delai);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<typeof f>) => { setF((x) => ({ ...x, ...p })); setErr(''); };
@@ -42,10 +47,6 @@ export default function ConstatForm({ data, editing, onClose, onSaved }: { data:
   const others = data.operators.filter((o) => o.active && !onMachine.includes(o) && !f.ops.some((x) => x.id === o.id));
   const toggleOp = (o: { id: string; name: string }) => set({ ops: f.ops.some((x) => x.id === o.id) ? f.ops.filter((x) => x.id !== o.id) : [...f.ops, { id: o.id, name: o.name }] });
   const toggleType = (t: string) => set({ types: f.types.includes(t) ? f.types.filter((x) => x !== t) : [...f.types, t] });
-  const cell = (k: 'posNum' | 'posSpec', i: number) => (
-    <input className="input !px-2 !py-2 text-sm min-w-0" value={f[k][i]} aria-label={`${k === 'posNum' ? 'N°' : 'Spécification'} ${['avant', 'du déchet', 'après'][i]}`}
-      onChange={(e) => set({ [k]: f[k].map((v, j) => (j === i ? e.target.value : v)) })} />
-  );
 
   async function save() {
     const q = parseKg(f.quantite);
@@ -56,6 +57,8 @@ export default function ConstatForm({ data, editing, onClose, onSaved }: { data:
     if (Number.isNaN(q)) return setErr('Quantité : écrivez un nombre en kg (ex. 12,5).');
     if (!f.types.length) return setErr('Choisissez au moins un type de déchet.');
     if (!f.description.trim() && !photos.length && !editing?.photoIds.length) return setErr('Décrivez le déchet, ou ajoutez au moins une photo.');
+    const missing = plan.findIndex((a) => !a.action.trim() && (a.responsable.trim() || a.delai));
+    if (!editing && missing >= 0) return setErr(`Plan d’action : écrivez l’action ${missing + 1}, ou retirez-la.`);
     setBusy(true);
     try {
       const info: ConstatInfo = {
@@ -64,10 +67,10 @@ export default function ConstatForm({ data, editing, onClose, onSaved }: { data:
         zoneId, zoneName: data.zones.find((z) => z.id === zoneId)?.name ?? editing?.zoneName ?? '',
         operatorIds: f.ops.map((o) => o.id), operatorNames: f.ops.map((o) => o.name),
         article: f.article.trim(), lot: f.lot.trim(), contenaire: f.contenaire.trim(), quantite: q,
-        types: f.types, typeAutre: f.types.includes(OTHER_TYPE) ? f.typeAutre.trim() : '', posNum: f.posNum.map((x) => x.trim()), posSpec: f.posSpec.map((x) => x.trim()), description: f.description.trim()
+        types: f.types, typeAutre: f.types.includes(OTHER_TYPE) ? f.typeAutre.trim() : '', posNum: editing?.posNum ?? ['', '', ''], posSpec: editing?.posSpec ?? ['', '', ''], description: f.description.trim()
       };
       if (editing) { await updateConstatInfo(editing.id, info); toast('Constat modifié'); onSaved?.(editing.id); }
-      else { const id = await createConstat(info, photos); toast('Constat enregistré'); onSaved?.(id); }
+      else { const id = await createConstat(info, photos, filled.map((a) => ({ action: a.action.trim(), responsable: a.responsable.trim(), delai: a.delai }))); toast('Constat enregistré'); onSaved?.(id); }
       onClose();
     } catch (e) { setErr((e as Error).message || 'Erreur lors de l’enregistrement'); setBusy(false); }
   }
@@ -130,12 +133,23 @@ export default function ConstatForm({ data, editing, onClose, onSaved }: { data:
           </div>
         )}
 
-        <button type="button" className="w-full flex items-center justify-between py-1 font-semibold text-brand-600 dark:text-brand-400 text-left" onClick={() => setPos(!pos)}>Position du déchet dans le poste (facultatif)<ChevronDown size={20} className={cx('transition shrink-0', pos && 'rotate-180')} /></button>
-        {pos && (
-          <div className="grid grid-cols-[auto_1fr_1fr_1fr] gap-1.5 items-center text-xs font-semibold text-slate-600 dark:text-slate-300">
-            <span /><span className="text-center">Avant</span><span className="text-center">Le déchet</span><span className="text-center">Après</span>
-            <span>N°</span>{[0, 1, 2].map((i) => <div key={i} className="min-w-0">{cell('posNum', i)}</div>)}
-            <span>Spéc.</span>{[0, 1, 2].map((i) => <div key={i} className="min-w-0">{cell('posSpec', i)}</div>)}
+        {!editing && (
+          <div data-testid="plan-action">
+            <span className="label">Plan d’action {filled.length > 0 && `(${filled.length})`}</span>
+            <div className="space-y-2.5">
+              {plan.map((a, i) => (
+                <div key={a.key} className="rounded-xl border border-slate-200 dark:border-ink-700 p-3 space-y-2" data-testid="plan-row">
+                  <div className="flex items-center justify-between min-h-[32px]"><span className="text-sm font-bold">Action {i + 1}</span>
+                    {plan.length > 1 && <button type="button" className="btn-ghost !min-h-[36px] !px-2 text-red-600" onClick={() => { setPlan((l) => l.filter((x) => x.key !== a.key)); setErr(''); }} aria-label={`Retirer l’action ${i + 1}`}><Trash2 size={18} /></button>}</div>
+                  <input className="input" value={a.action} onChange={(e) => setRow(a.key, { action: e.target.value })} placeholder="Ce qu’il faut faire" aria-label={`Action ${i + 1}`} data-testid="plan-text" />
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label="Responsable"><input className="input" value={a.responsable} onChange={(e) => setRow(a.key, { responsable: e.target.value })} data-testid="plan-resp" /></Field>
+                    <Field label="Délai"><input type="date" className="input" value={a.delai} onChange={(e) => setRow(a.key, { delai: e.target.value })} data-testid="plan-delai" /></Field>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <button type="button" className="btn-secondary w-full mt-2.5" disabled={plan.length >= MAX_ACTIONS} onClick={() => setPlan((l) => [...l, blank()])} data-testid="plan-add"><Plus size={18} />Ajouter une action</button>
           </div>
         )}
         {err && <div className="rounded-xl bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300 px-3 py-2.5 text-sm font-semibold" role="alert">{err}</div>}

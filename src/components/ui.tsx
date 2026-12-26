@@ -23,7 +23,7 @@ export function Modal({ open, onClose, title, children, footer, wide }: { open: 
           <button className="btn-ghost !min-h-[44px] !px-2.5" onClick={onClose} aria-label="Fermer"><X size={22} /></button>
         </div>
         <div className="overflow-y-auto px-4 py-4 flex-1">{children}</div>
-        {footer && <div className="px-4 py-3 border-t border-slate-200 dark:border-ink-700 safe-bottom flex gap-2">{footer}</div>}
+        {footer && <div className="px-4 py-3 border-t border-slate-200 dark:border-ink-700 safe-footer flex gap-2">{footer}</div>}
       </div>
     </div>
   );

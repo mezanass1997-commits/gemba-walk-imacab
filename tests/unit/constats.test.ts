@@ -49,6 +49,15 @@ describe('constats d’anomalie', () => {
     expect(Object.keys(sent[0].mods!).every((k) => ['actions', 'updatedBy', 'updatedByName', 'updatedAt'].includes(k))).toBe(true);
     expect(sent.flatMap((x) => Object.keys(x.mods!)).some((k) => k.includes('.'))).toBe(false);
   });
+  it('plan d’action saisi avec le constat ; limite de 60 par liste', async () => {
+    const id = await createConstat(info, [], [{ action: 'Trier', responsable: 'Ali', delai: '2027-01-05' }, { action: 'Régler', responsable: '', delai: '' }]);
+    const c = (await db.constats.get(id))!;
+    expect(c.actions.map((a) => [a.action, a.responsable, a.delai, a.etat, a.cause])).toEqual([['Trier', 'Ali', '2027-01-05', 'en_cours', ''], ['Régler', '', '', 'en_cours', '']]);
+    expect(new Set(c.actions.map((a) => a.id)).size).toBe(2);
+    const full = await createConstat(info, [], Array.from({ length: 61 }, (_, i) => ({ action: 'A' + i, responsable: '', delai: '' })));
+    expect((await db.constats.get(full))!.actions).toHaveLength(60);
+    await expect(saveAction(full, 'actions', { cause: '', action: 'de trop', responsable: '', delai: '', etat: 'en_cours', soldeLe: '' })).rejects.toThrow('60 actions');
+  });
   it('ordre du suivi : retard, délai, sans délai, soldées', async () => {
     const id = await createConstat(info, []);
     const add = (action: string, delai: string, etat: 'en_cours' | 'solde' = 'en_cours') => saveAction(id, 'actions', { cause: '', action, responsable: '', delai, etat, soldeLe: '' });

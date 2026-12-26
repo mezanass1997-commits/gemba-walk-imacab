@@ -53,15 +53,15 @@ function ActionModal({ c, kind, a, onClose }: { c: Constat; kind: ActionKind; a?
     try { await deleteAction(c.id, kind, a.id); toast('Action supprimée', 'info'); onClose(); } catch (e) { setErr((e as Error).message); }
   }
   return (
-    <Modal open onClose={onClose} title={<>{a ? 'Modifier l’action' : kind === 'actions' ? 'Cause et action' : 'Action finale'}<div className="text-xs font-mono font-medium text-slate-500">{c.ref}</div></>}
+    <Modal open onClose={onClose} title={<>{a ? 'Modifier l’action' : kind === 'actions' ? 'Nouvelle action' : 'Action finale'}<div className="text-xs font-mono font-medium text-slate-500">{c.ref}</div></>}
       footer={<>{a && <button className="btn-secondary !px-3" onClick={del} aria-label="Supprimer l’action"><Trash2 size={18} className="text-red-600" /></button>}<Foot busy={busy} onClose={onClose} onSave={save} testid="action-save" /></>}>
       <div className="space-y-3">
-        {kind === 'actions' && <Field label="Cause probable"><textarea className="input min-h-[64px]" value={f.cause} onChange={(e) => setF({ ...f, cause: e.target.value })} data-testid="action-cause" /></Field>}
         <Field label="Action"><textarea className="input min-h-[64px]" value={f.action} onChange={(e) => setF({ ...f, action: e.target.value })} data-testid="action-text" /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Responsable"><input className="input" value={f.responsable} onChange={(e) => setF({ ...f, responsable: e.target.value })} data-testid="action-resp" /></Field>
           <Field label="Délai"><input type="date" className="input" value={f.delai} onChange={(e) => setF({ ...f, delai: e.target.value })} data-testid="action-delai" /></Field>
         </div>
+        {kind === 'actions' && <Field label="Cause probable (facultatif)"><textarea className="input min-h-[64px]" value={f.cause} onChange={(e) => setF({ ...f, cause: e.target.value })} data-testid="action-cause" /></Field>}
         <Err msg={err} />
       </div>
     </Modal>
@@ -105,7 +105,7 @@ export function ActionList({ c, kind, canEdit }: { c: Constat; kind: ActionKind;
           ); })}
         </ul>
       ) : <p className="text-sm text-slate-500 mb-2">Aucune action.</p>}
-      {canEdit && <button className="btn-secondary w-full" onClick={() => setEdit('new')} data-testid={`add-${kind}`}><Plus size={18} />{kind === 'actions' ? 'Ajouter une cause / action' : 'Ajouter une action finale'}</button>}
+      {canEdit && <button className="btn-secondary w-full" onClick={() => setEdit('new')} data-testid={`add-${kind}`}><Plus size={18} />{kind === 'actions' ? 'Ajouter une action' : 'Ajouter une action finale'}</button>}
       {edit && <ActionModal key={edit === 'new' ? 'new' : edit.id} c={c} kind={kind} a={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} />}
     </div>
   );

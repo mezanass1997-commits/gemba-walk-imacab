@@ -1,6 +1,6 @@
 import { db } from '../db';
 import type { Constat, WasteAction } from '../types';
-import { MAX_PHOTOS, type ActionKind } from './constats';
+import { MAX_ACTIONS, MAX_PHOTOS, type ActionKind } from './constats';
 import { nextRef } from './repo';
 import { currentActor } from './session';
 import { nowISO, today, uid } from './utils';
@@ -26,12 +26,13 @@ async function addPhotos(zoneId: string | null, urls: string[]): Promise<string[
   return ids;
 }
 
-export async function createConstat(info: ConstatInfo, photos: string[]): Promise<string> {
+export async function createConstat(info: ConstatInfo, photos: string[], plan: Pick<WasteAction, 'action' | 'responsable' | 'delai'>[] = []): Promise<string> {
   return db.transaction('rw', db.constats, db.photos, async () => {
     const me = currentActor();
     const photoIds = await addPhotos(info.zoneId, photos.slice(0, MAX_PHOTOS));
     const c: Constat = {
-      ...info, id: uid(), ref: await nextRef('CA', info.date), photoIds, actions: [],
+      ...info, id: uid(), ref: await nextRef('CA', info.date), photoIds,
+      actions: plan.slice(0, MAX_ACTIONS).map((a) => ({ id: uid(), cause: '', action: a.action, responsable: a.responsable, delai: a.delai, etat: 'en_cours', soldeLe: '' })),
       qteTraiter: null, decision: [], decisionNote: '', decRespNom: '', decRespDate: '', decDirNom: '', decDirDate: '',
       resultats: '', objectif: '', finales: [], valRespNom: '', valRespDate: '', valDirNom: '', valDirDate: '',
       status: 'en_cours', soldeLe: '', createdBy: me?.uid ?? null, createdByName: me?.name ?? '', createdAt: nowISO(), ...stamp()
@@ -75,7 +76,7 @@ async function changeActions(id: string, kind: ActionKind, change: (l: WasteActi
   await db.transaction('rw', db.constats, async () => { const c = await mustGet(id); await db.constats.update(id, { [kind]: change(c[kind]), ...stamp() }); });
 }
 export const saveAction = (id: string, kind: ActionKind, a: Omit<WasteAction, 'id'> & { id?: string }) =>
-  changeActions(id, kind, (l) => (a.id ? l.map((x) => (x.id === a.id ? { ...x, ...a, id: x.id } : x)) : [...l, { ...a, id: uid() }]));
+  changeActions(id, kind, (l) => { if (!a.id && l.length >= MAX_ACTIONS) throw new Error(`${MAX_ACTIONS} actions au maximum.`); return (a.id ? l.map((x) => (x.id === a.id ? { ...x, ...a, id: x.id } : x)) : [...l, { ...a, id: uid() }]); });
 export const setActionDone = (id: string, kind: ActionKind, actionId: string, done: boolean) =>
   changeActions(id, kind, (l) => l.map((x) => (x.id === actionId ? { ...x, etat: done ? 'solde' : 'en_cours', soldeLe: done ? today() : '' } : x)));
 export const deleteAction = (id: string, kind: ActionKind, actionId: string) => changeActions(id, kind, (l) => l.filter((x) => x.id !== actionId));

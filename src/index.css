@@ -23,5 +23,6 @@
   .section-title { @apply text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400; }
 }
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+.safe-footer { padding-bottom: calc(0.75rem + env(safe-area-inset-bottom)); }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
