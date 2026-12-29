@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarRange, ClipboardCheck, Factory, FileWarning, Loader2, Minus } from 'lucide-react';
 import { useData, useIsAdmin, useStoredState, type AppData } from '../hooks';
+import AndroidUpdate from '../components/AndroidUpdate';
 import { Empty, Field } from '../components/ui';
 import { CategoryDonut, EvolutionChart, type DonutRow } from '../components/Charts';
 import { ScopePicker, useScope } from '../components/Scope';
@@ -21,6 +22,7 @@ export default function Home() {
   const data = scope.apply(all);
   return (
     <div>
+      <AndroidUpdate />
       <div className="mb-3">
         <h1 className="text-2xl font-extrabold tracking-tight">Tableau de bord</h1>
         <div className="text-sm text-slate-500 dark:text-slate-400 first-letter:uppercase" data-testid="home-title">{periodView(f, today()).title}</div>

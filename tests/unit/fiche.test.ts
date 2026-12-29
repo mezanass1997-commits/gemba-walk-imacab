@@ -44,7 +44,7 @@ describe('fiche Word du constat', () => {
   });
   it('le modèle public ne contient aucune donnée personnelle', async () => {
     const z = await JSZip.loadAsync(tpl); expect(z.file('docProps/custom.xml')).toBeNull();
-    expect(await z.file('docProps/core.xml')!.async('string')).toContain('<dc:creator>IMACAB Gemba Walk</dc:creator>');
+    expect(await z.file('docProps/core.xml')!.async('string')).toContain('<dc:creator>IMACAB Service 5S &amp; Méthodes</dc:creator>');
     for (const f of Object.values(z.files)) if (/\.(xml|rels)$/.test(f.name)) expect(await f.async('string')).not.toMatch(/@[a-z-]+\.(ma|com)/i);
   });
 });

@@ -22,11 +22,11 @@ export default defineConfig(({ mode }) => ({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false,
-      includeAssets: ['logo-imacab.png', 'apple-touch-icon.png', 'offline.html', 'theme.js'],
+      includeAssets: ['logo-5s-methodes.png', 'apple-touch-icon.png', 'offline.html', 'theme.js'],
       manifest: {
-        name: 'IMACAB Gemba Walk',
-        short_name: 'Gemba Walk',
-        description: "Suivi journalier et Gemba Walk : écarts de production par machine",
+        name: 'IMACAB Service 5S & Méthodes',
+        short_name: '5S & Méthodes',
+        description: "Suivi journalier, Gemba Walk et constats d'anomalie",
         lang: 'fr',
         start_url: './',
         scope: './',
@@ -35,9 +35,9 @@ export default defineConfig(({ mode }) => ({
         background_color: '#ffffff',
         theme_color: '#0f172a',
         icons: [
-          { src: 'pwa-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'pwa-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'pwa-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+          { src: 'icone-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icone-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icone-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
         ]
       },
       workbox: {

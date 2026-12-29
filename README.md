@@ -1,4 +1,6 @@
-# IMACAB Gemba Walk (version en ligne)
+# IMACAB Service 5S & Méthodes (version en ligne)
+
+Ancien nom : IMACAB Gemba Walk. L'adresse du site, le dépôt et le projet Firebase gardent `gemba-walk-imacab` : les changer couperait l'accès aux comptes et aux applications déjà installées.
 
 Application d'audit des machines pour les agents 5S : **Suivi journalier** (une fiche par machine et par jour) et **GEMBA WALK** (une par semaine), écarts avec photo avant / après, tableau de bord, historique, rapports Excel et PowerPoint.
 
@@ -36,13 +38,13 @@ GitHub Pages gratuit demande un dépôt **public**. Le dépôt ne contient ni do
 
 ## 4. Reprendre les données de l'ancienne version (hors ligne)
 
-- **Sur le téléphone qui a l'ancienne application** : installe le nouvel APK par-dessus (même application). Au premier lancement, un écran **« Données de l'ancienne version trouvées »** propose **Enregistrer une sauvegarde (.json)** : le fichier va dans Téléchargements/IMACAB Gemba Walk. Cet écran reste accessible : **Paramètres** > **Application sur téléphone** > **Récupérer les données de l'ancienne version**.
+- **Sur le téléphone qui a l'ancienne application** : installe le nouvel APK par-dessus (même application). Au premier lancement, un écran **« Données de l'ancienne version trouvées »** propose **Enregistrer une sauvegarde (.json)** : le fichier va dans Téléchargements/IMACAB 5S Methodes. Cet écran reste accessible : **Paramètres** > **Application sur téléphone** > **Récupérer les données de l'ancienne version**.
 - Ou bien, avant de mettre à jour : dans l'ancienne application, **Paramètres** > **Exporter la sauvegarde**.
 - Puis, connecté en **administrateur** : **Paramètres** > **Importer une sauvegarde** > choisir le fichier. Tout est ajouté en ligne, photos comprises, sans rien supprimer. Les écarts importés n'ont pas d'auteur : seul l'administrateur peut les modifier ou les supprimer (les agents peuvent les solder).
 
 ## 5. Téléphones
 
-- **Android** : lien de l'APK : `https://mezanass1997-commits.github.io/gemba-walk-imacab/apk/IMACAB-Gemba-Walk.apk` (aussi dans **Paramètres** > **Application sur téléphone**). L'APK ouvre le site : les mises à jour arrivent toutes seules, sans réinstaller. Les rapports sont enregistrés dans Téléchargements/IMACAB Gemba Walk.
+- **Android** : lien de l'APK : `https://mezanass1997-commits.github.io/gemba-walk-imacab/apk/IMACAB-5S-Methodes.apk` (l'ancien lien `IMACAB-Gemba-Walk.apk` donne le même fichier ; aussi dans **Paramètres** > **Application sur téléphone**). L'APK ouvre le site : les mises à jour arrivent toutes seules, sans réinstaller. Les rapports sont enregistrés dans Téléchargements/IMACAB 5S Methodes.
 - **iPhone** : ouvrir l'adresse du site dans **Safari** > bouton **Partager** > **Sur l'écran d'accueil** > Ajouter.
 - **PC** : ouvrir l'adresse dans Chrome ou Edge.
 

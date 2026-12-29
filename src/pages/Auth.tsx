@@ -4,6 +4,7 @@ import { Field } from '../components/ui';
 import { firstInstall, login, logout } from '../lib/auth';
 import { authErrorMessage, checkIdentifiant, checkPassword } from '../lib/firebase';
 import { useSession } from '../lib/session';
+import { APP_NAME, LOGO } from '../lib/app';
 
 /** Cadre commun des écrans de connexion */
 function Shell({ children, title, subtitle }: { children: ReactNode; title: string; subtitle?: ReactNode }) {
@@ -11,11 +12,8 @@ function Shell({ children, title, subtitle }: { children: ReactNode; title: stri
     <div className="min-h-dvh bg-ink-900 flex items-center justify-center px-4 py-8">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center gap-3 mb-6 text-center">
-          <span className="bg-white rounded-2xl px-4 py-2.5 shadow"><img src="./logo-imacab.png" alt="IMACAB" className="h-10 w-auto" /></span>
-          <div>
-            <div className="font-extrabold tracking-wide text-2xl text-white">GEMBA WALK</div>
-            <div className="text-xs font-semibold uppercase tracking-widest text-slate-400">Suivi journalier · Gemba Walk</div>
-          </div>
+          <span className="bg-white rounded-2xl px-5 py-4 shadow"><img src={LOGO} alt={APP_NAME} className="h-32 w-auto" /></span>
+          <div className="text-[10px] min-[400px]:text-xs font-semibold uppercase tracking-wide text-slate-400 whitespace-nowrap">Suivi journalier · Gemba Walk · Constat anomalie</div>
         </div>
         <div className="card p-5">
           <h1 className="text-xl font-bold mb-1">{title}</h1>

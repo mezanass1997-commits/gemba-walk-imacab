@@ -2,6 +2,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { LayoutDashboard, ClipboardCheck, Factory, Settings, WifiOff, CloudUpload, FileWarning, CalendarRange, CloudAlert, Cloud, Loader2 } from 'lucide-react';
 import { useOnline } from '../hooks';
 import { useSyncState } from '../lib/sync';
+import { LOGO } from '../lib/app';
 import { useSession } from '../lib/session';
 import { cx } from '../lib/utils';
 import { useEffect } from 'react';
@@ -20,11 +21,8 @@ const BAR = NAV.slice(0, 5);
 function Logo() {
   return (
     <div className="flex items-center gap-2.5 min-w-0">
-      <span className="bg-white rounded-lg px-2 py-1 shrink-0 flex items-center"><img src="./logo-imacab.png" alt="IMACAB" className="h-6 w-auto" /></span>
-      <div className="leading-tight min-w-0">
-        <div className="font-extrabold tracking-wide text-[15px] text-white">GEMBA WALK</div>
-        <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 truncate">Suivi de production</div>
-      </div>
+      <span className="bg-white rounded-lg px-1.5 py-1 shrink-0 flex items-center"><img src={LOGO} alt="IMACAB" className="h-9 lg:h-11 w-auto" /></span>
+      <div className="min-w-0 font-extrabold tracking-wide text-[13px] lg:text-[15px] leading-tight text-white whitespace-nowrap" data-testid="app-name">SERVICE 5S<br />&amp; MÉTHODES</div>
     </div>
   );
 }

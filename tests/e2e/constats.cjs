@@ -70,7 +70,7 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   await u.getByTestId('constat-qte').fill('abc'); await u.getByTestId('constat-desc').fill('Purge de démarrage'); await u.getByTestId('constat-save').click();
   ok('Contrôle : quantité illisible refusée', await vis(u.getByText('écrivez un nombre en kg')));
   await u.getByTestId('constat-qte').fill('42,5'); await u.getByTestId('constat-article').fill('U1000 R2V'); await u.getByTestId('constat-lot').fill('OF-77');
-  await u.getByTestId('constat-new-photo-gallery').setInputFiles([IMG('pwa-192.png'), IMG('pwa-512.png')]);
+  await u.getByTestId('constat-new-photo-gallery').setInputFiles([IMG('icone-192.png'), IMG('icone-512.png')]);
   ok('Deux photos choisies d’un coup dans la galerie', await until(async () => (await u.getByTestId('constat-new-photos').locator('img').count()) === 2));
   ok('Position du déchet retirée, plan d’action directement visible', !(await u.getByText('Position du déchet').count()) && (await u.getByTestId('plan-row').count()) === 1);
   await u.getByTestId('plan-text').fill('Trier le mélange'); await u.getByTestId('plan-resp').fill('Sara'); await u.getByTestId('plan-delai').fill('2999-02-01');
@@ -99,7 +99,7 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   await t.getByTestId('constat-card').first().click();
   ok('Collègue : photos visibles, suivi possible, constat non modifiable', await until(async () => (await t.getByTestId('constat-photo').locator('img').count()) === 2) && !(await t.getByTestId('constat-edit').count()) && !(await t.getByTestId('constat-delete').count()) && await vis(t.getByTestId('add-actions')));
   await addAct(t, 'actions', { cause: 'Filtre usé', action: 'Changer le filtre', resp: 'Maintenance', delai: '2999-01-01' });
-  await t.getByTestId('constat-photo-input-gallery').setInputFiles([IMG('logo-imacab.png')]);
+  await t.getByTestId('constat-photo-input-gallery').setInputFiles([IMG('logo-5s-methodes.png')]);
   ok('Collègue : action et photo reçues chez l’auteur', await until(async () => (await u.getByTestId('action-row').count()) === 2 && (await u.getByTestId('constat-photo').locator('img').count()) === 3));
   ok('Agent d’une autre zone : ne voit rien', (await d.getByTestId('constat-card').count()) === 0 && await vis(d.getByText('Aucun constat d’anomalie')));
   await d.goto(u.url()); ok('Autre zone : lien direct refusé', await vis(d.getByText('Constat introuvable'), 10000));
@@ -172,7 +172,7 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   // --- Hors ligne : saisie gardée puis envoyée
   await u.evaluate(() => navigator.serviceWorker.ready); await U.c.setOffline(true);
   await u.goto(URL + '#/constats'); await u.getByTestId('constat-new').click(); await u.getByTestId('constat-machine').selectOption('__place__'); await u.getByTestId('constat-place').fill('Zone déchets');
-  await u.getByTestId('constat-types').getByRole('button', { name: 'Cuivre' }).click(); await u.getByTestId('constat-new-photo').setInputFiles(IMG('pwa-192.png')); await until(async () => (await u.getByTestId('constat-new-photos').locator('img').count()) === 1);
+  await u.getByTestId('constat-types').getByRole('button', { name: 'Cuivre' }).click(); await u.getByTestId('constat-new-photo').setInputFiles(IMG('icone-192.png')); await until(async () => (await u.getByTestId('constat-new-photos').locator('img').count()) === 1);
   await u.getByTestId('constat-save').click(); await u.waitForURL(/#\/constats\/.+/);
   ok('Hors ligne : constat enregistré sur le téléphone', await vis(u.getByRole('heading', { name: 'Zone déchets' })));
   await U.c.setOffline(false); await a.goto(URL + '#/constats');

@@ -115,7 +115,7 @@ const pickType = async (p, label) => {
   await pickType(page, 'Défaut de diamètre');
   await page.getByTestId('dev-severity').getByRole('button', { name: '100 %' }).click();
   await page.getByTestId('dev-description').fill('Diamètre mesuré 2,9 mm pour 2,5 mm nominal');
-  await page.getByTestId('dev-photo-input').setInputFiles(path.join(__dirname, '../../public/pwa-192.png'));
+  await page.getByTestId('dev-photo-input').setInputFiles(path.join(__dirname, '../../public/icone-192.png'));
   await page.waitForTimeout(300);
   await page.getByTestId('dev-save').click();
   await page.waitForTimeout(300);
@@ -241,7 +241,7 @@ const pickType = async (p, label) => {
   // Solder l'écart avec une photo « état après »
   await page.getByTestId('dev-resolve').click();
   ok('Solder : fenêtre photo état après', await vis(page.getByRole('button', { name: 'Prendre la photo état après' })));
-  await page.getByTestId('resolve-photo-input').setInputFiles(path.join(__dirname, '../../public/pwa-512.png'));
+  await page.getByTestId('resolve-photo-input').setInputFiles(path.join(__dirname, '../../public/icone-512.png'));
   await page.waitForTimeout(300);
   ok('Solder : aperçu photo état après', await vis(page.getByAltText('Photo état après')));
   await page.getByTestId('resolve-action').fill('Réglage filière, diamètre contrôlé 2,5 mm');
@@ -480,7 +480,7 @@ const pickType = async (p, label) => {
   const gal = A1.p.getByTestId('dev-photo-input-gallery');
   ok('Photo : bouton Galerie (sans forcer l’appareil photo)', await vis(A1.p.getByTestId('dev-photo-input-gallery-btn')) && (await gal.getAttribute('capture')) === null && (await A1.p.getByTestId('dev-photo-input').getAttribute('capture')) === 'environment');
   const [chooser] = await Promise.all([A1.p.waitForEvent('filechooser'), A1.p.getByTestId('dev-photo-input-gallery-btn').click()]);
-  await chooser.setFiles(path.join(__dirname, '../../public/pwa-192.png'));
+  await chooser.setFiles(path.join(__dirname, '../../public/icone-192.png'));
   ok('Photo choisie dans la galerie : aperçu', await vis(A1.p.getByAltText("Photo de l'écart")));
   await A1.p.screenshot({ path: path.join(OUT, '19d-photo-galerie.png') });
   await A1.p.waitForTimeout(300);
@@ -506,7 +506,7 @@ const pickType = async (p, label) => {
   await A2.p.getByTestId('deviation-card').filter({ hasText: 'Fuite huile EXT-02' }).click();
   ok('Agent 2 : pas de Modifier / Supprimer sur l’écart de l’agent 1', await vis(A2.p.getByTestId('dev-resolve')) && (await A2.p.getByTestId('dev-edit').count()) === 0 && (await A2.p.getByTestId('dev-delete').count()) === 0);
   await A2.p.getByTestId('dev-resolve').click();
-  await A2.p.getByTestId('resolve-photo-input').setInputFiles(path.join(__dirname, '../../public/pwa-512.png'));
+  await A2.p.getByTestId('resolve-photo-input').setInputFiles(path.join(__dirname, '../../public/icone-512.png'));
   await A2.p.waitForTimeout(300);
   await A2.p.getByTestId('resolve-action').fill('Joint changé, sol nettoyé');
   await A2.p.getByTestId('resolve-confirm').click();
@@ -617,7 +617,7 @@ const pickType = async (p, label) => {
   await dp.screenshot({ path: path.join(OUT, '16-desktop-login.png') });
   await desk.close();
 
-  ok('Nom de l’application', (await page.title()) === 'IMACAB Gemba Walk');
+  ok('Nom de l’application', (await page.title()) === 'IMACAB Service 5S & Méthodes');
   ok('Aucune erreur JavaScript', errors.length === 0, errors.slice(0, 3).join(' | '));
   await browser.close();
   const failed = results.filter((r) => !r.pass);

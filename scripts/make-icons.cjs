@@ -1,38 +1,30 @@
-// Génère toutes les icônes (PWA + Android) à partir de public/logo-imacab.png (fond transparent)
+// Génère les icônes à partir de public/logo-5s-methodes.png (fond transparent) :
+//   node scripts/make-icons.cjs                    → site et application installée depuis le navigateur
+//   node scripts/make-icons.cjs <dossier res>      → en plus, icônes de l'application Android
 const { chromium } = require('playwright');
-const fs = require('fs'); const path = require('path'); const { execSync } = require('child_process');
+const fs = require('fs'); const path = require('path');
 const pub = path.join(__dirname, '../public');
-const res = path.join(__dirname, '../android/app/src/main/res');
-const logo = 'data:image/png;base64,' + fs.readFileSync(path.join(pub, 'logo-imacab.png')).toString('base64');
+const logo = 'data:image/png;base64,' + fs.readFileSync(path.join(pub, 'logo-5s-methodes.png')).toString('base64');
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage();
-  // w,h = taille ; ratio = largeur du logo / largeur de l'image ; bg = fond ; round = icône ronde
-  const render = async (file, w, h, ratio, bg, round = false, text = '') => {
-    await p.setViewportSize({ width: w, height: h });
-    await p.setContent(`<html><body style="margin:0;width:${w}px;height:${h}px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:${bg};${round ? 'border-radius:50%;overflow:hidden;' : ''}font-family:Arial,sans-serif">
-      <img src="${logo}" style="width:${Math.round(Math.min(w, h * 1.6) * ratio)}px">
-      ${text ? `<div style="margin-top:${Math.round(Math.min(w, h) * 0.04)}px;font-weight:800;color:#2e2a86;letter-spacing:2px;font-size:${Math.round(Math.min(w, h) * 0.07)}px">${text}</div>` : ''}</body></html>`);
+  // ratio = largeur du logo / largeur de l'image. Le logo fait 1,82 de large pour 1 de haut : il tient dans un cercle
+  // si sa largeur ne dépasse pas 0,876 × le diamètre (icônes rondes et « maskable »).
+  const render = async (file, size, ratio, bg = '#ffffff', round = false) => {
+    await p.setViewportSize({ width: size, height: size });
+    await p.setContent(`<html><body style="margin:0;background:transparent"><div style="width:${size}px;height:${size}px;display:flex;align-items:center;justify-content:center;background:${bg};${round ? 'border-radius:50%;' : ''}"><img src="${logo}" style="width:${size * ratio}px"></div></body></html>`);
     await p.waitForTimeout(50);
-    await p.screenshot({ path: file, omitBackground: bg === 'transparent' });
+    await p.screenshot({ path: file, omitBackground: round || bg === 'transparent' });
   };
-  // PWA
-  await render(path.join(pub, 'pwa-192.png'), 192, 192, 0.86, '#ffffff');
-  await render(path.join(pub, 'pwa-512.png'), 512, 512, 0.86, '#ffffff');
-  await render(path.join(pub, 'apple-touch-icon.png'), 180, 180, 0.86, '#ffffff');
-  await render(path.join(pub, 'pwa-maskable-512.png'), 512, 512, 0.56, '#ffffff');
-  // Android
-  if (fs.existsSync(res)) {
-    const dens = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
-    for (const [d, k] of Object.entries(dens)) {
-      const dir = path.join(res, 'mipmap-' + d); const s = Math.round(48 * k), f = Math.round(108 * k);
-      await render(path.join(dir, 'ic_launcher.png'), s, s, 0.86, '#ffffff');
-      await render(path.join(dir, 'ic_launcher_round.png'), s, s, 0.72, '#ffffff', true);
-      await render(path.join(dir, 'ic_launcher_foreground.png'), f, f, 0.56, 'transparent');
-    }
-    for (const f of execSync(`find ${res} -name splash.png`).toString().trim().split('\n')) {
-      const buf = fs.readFileSync(f); const w = buf.readUInt32BE(16), h = buf.readUInt32BE(20);
-      await render(f, w, h, 0.6, '#ffffff', false, 'GEMBA WALK');
-    }
+  await render(path.join(pub, 'icone-192.png'), 192, 0.9);
+  await render(path.join(pub, 'icone-512.png'), 512, 0.9);
+  await render(path.join(pub, 'icone-maskable-512.png'), 512, 0.69);
+  await render(path.join(pub, 'apple-touch-icon.png'), 180, 0.9);
+  const res = process.argv[2];
+  if (res) for (const [d, k] of Object.entries({ mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 })) {
+    const dir = path.join(res, 'mipmap-' + d), s = Math.round(48 * k), f = Math.round(108 * k);
+    await render(path.join(dir, 'ic_launcher.png'), s, 0.9);
+    await render(path.join(dir, 'ic_launcher_round.png'), s, 0.82, '#ffffff', true);
+    await render(path.join(dir, 'ic_launcher_foreground.png'), f, 0.565, 'transparent');   // cercle visible : 72 sur 108
   }
   await b.close();
 })();

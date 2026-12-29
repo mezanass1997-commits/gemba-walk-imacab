@@ -1,3 +1,4 @@
+import { APP_NAME } from './app';
 import type { Constat, WasteAction } from '../types';
 import { constatProgress, constatStatusLabel, decided, isLate, machineOf, typesText } from './constats';
 import { byCount, byKg, constatStats, filterConstats, fmtKg, type ConstatStats } from './constatStats';
@@ -28,7 +29,7 @@ const typeShare = (s: ConstatStats) => s.byType.filter((t) => t.constats > 0).ma
 export async function buildConstatWorkbook(constats: Constat[], f: Filters, opts: ConstatReportOptions = {}): Promise<{ blob: Blob; filename: string }> {
   const ExcelJS = (await import('exceljs')).default;
   const t = today(), s = constatStats(filterConstats(constats, f, t), t);
-  const wb = new ExcelJS.Workbook(); wb.creator = 'IMACAB Gemba Walk'; wb.created = new Date();
+  const wb = new ExcelJS.Workbook(); wb.creator = APP_NAME; wb.created = new Date();
 
   /* 1. SYNTHESE */
   const ws = wb.addWorksheet('SYNTHESE', { views: [{ showGridLines: false }], properties: { tabColor: { argb: C.amber } } });

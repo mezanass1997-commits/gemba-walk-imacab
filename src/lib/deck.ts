@@ -1,3 +1,4 @@
+import { APP_NAME } from './app';
 import { frDate, nowTime, today } from './utils';
 import { pareto } from './pareto';
 import type { Thumb } from './excel';
@@ -20,7 +21,7 @@ export async function createDeck(o: DeckOptions) {
   const logo = o.logo ?? null;
   const pptx = new PptxGenJS();
   pptx.layout = 'LAYOUT_WIDE';
-  pptx.author = 'IMACAB Gemba Walk';
+  pptx.author = APP_NAME;
   pptx.company = 'IMACAB';
   pptx.title = o.title;
   pptx.theme = { headFontFace: FONT, bodyFontFace: FONT };
@@ -32,8 +33,8 @@ export async function createDeck(o: DeckOptions) {
     { text: { text: o.footer, options: { x: 0.6, y: 7.1, w: 9, h: 0.38, fontFace: FONT, fontSize: 10, color: COL.grey } } }
   ];
   if (logo) {
-    const h = 0.55, w = Math.min(1.9, (logo.w / logo.h) * h);
-    masterObjects.push({ image: { x: W - 0.6 - w, y: 0.3, w, h, data: imgData(logo.dataUrl) } });
+    const h = 0.8, w = Math.min(1.9, (logo.w / logo.h) * h);
+    masterObjects.push({ image: { x: W - 0.5 - w, y: 0.2, w, h, data: imgData(logo.dataUrl) } });
   }
   pptx.defineSlideMaster({ title: 'GW', background: { color: COL.white }, objects: masterObjects, slideNumber: { x: W - 1.1, y: 7.12, w: 0.6, h: 0.32, fontFace: FONT, fontSize: 10, color: COL.grey, align: 'right' } });
 
@@ -59,9 +60,9 @@ export async function createDeck(o: DeckOptions) {
     s.background = { color: COL.navy };
     s.addShape('rect', { x: 0, y: 0, w: 0.25, h: 7.5, fill: { color: COL.blue } });
     if (logo) {
-      const h = 1.0, w = Math.min(3.4, (logo.w / logo.h) * h);
-      s.addShape('roundRect', { x: 0.9, y: 0.8, w: w + 0.5, h: h + 0.4, rectRadius: 0.12, fill: { color: COL.white }, line: { color: COL.white } });
-      s.addImage({ data: imgData(logo.dataUrl), x: 1.15, y: 1.0, w, h });
+      const h = 1.5, w = Math.min(3.4, (logo.w / logo.h) * h);
+      s.addShape('roundRect', { x: 0.9, y: 0.55, w: w + 0.5, h: h + 0.4, rectRadius: 0.12, fill: { color: COL.white }, line: { color: COL.white } });
+      s.addImage({ data: imgData(logo.dataUrl), x: 1.15, y: 0.75, w, h });
     }
     s.addText(o.cover, { x: 0.9, y: 2.75, w: 11.5, h: 1.0, fontFace: FONT, fontSize: o.cover.length > 34 ? 32 : 46, bold: true, color: COL.white, margin: 0 });
     s.addText(o.period, { x: 0.9, y: 3.75, w: 11.5, h: 0.7, fontFace: FONT, fontSize: 28, color: 'C7D2FE', margin: 0 });

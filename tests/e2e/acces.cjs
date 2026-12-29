@@ -110,6 +110,12 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
 
   ok('Pas de défilement de côté', await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const W = await A.c.newPage(); await W.setViewportSize({ width: 1366, height: 900 }); await W.goto(URL + '#/parametres'); await W.getByTestId('zone-row').filter({ hasText: 'GAINAGE' }).getByRole('button').first().click(); await W.getByTestId('zones-admin').scrollIntoViewIfNeeded(); await W.waitForTimeout(400); await W.screenshot({ path: path.join(OUT, 'a4-bureau.png'), fullPage: true });
+  // --- Application Android : proposée seulement si celle du téléphone est plus ancienne que l'APK du site
+  for (const [v, due] of [[1, true], [999999, false]]) {
+    const P = await A.c.newPage(); await P.addInitScript((n) => { window.GembaAndroid = { version: () => n, versionName: () => 'test ' + n }; }, v); await P.goto(URL); await P.getByTestId('home-jour').waitFor(); await P.waitForTimeout(800);
+    const n = await P.getByTestId('android-update').count(); ok(`Android version ${v} : ${due ? 'nouvelle application proposée' : 'rien à installer'}`, n === (due ? 1 : 0)); if (due) { await P.screenshot({ path: path.join(OUT, 'a7-android.png') }); const h = await P.getByTestId('android-update').getByRole('link').getAttribute('href'); ok('Le lien ouvre bien l’APK', (await (await A.c.request.get(new globalThis.URL(h, URL).href)).body()).subarray(0, 2).toString() === 'PK'); } await P.close();
+  }
+  ok('Dans un navigateur : pas de proposition Android', !(await a.getByTestId('android-update').count()));
   ok('Aucune erreur JavaScript', errors.length === 0, errors.join(' | ').slice(0, 400));
   await browser.close();
   console.log(`\n${results.filter(Boolean).length}/${results.length} vérifications réussies`);

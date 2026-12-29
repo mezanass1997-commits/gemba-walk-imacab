@@ -14,6 +14,8 @@ import { downloadBlob } from '../lib/download';
 import { EXTRA_COLORS, SEVERITIES } from '../lib/defaults';
 import type { Category } from '../types';
 import { cx, uid } from '../lib/utils';
+import { androidApp, APK, APP_NAME } from '../lib/app';
+import AndroidUpdate from '../components/AndroidUpdate';
 import ImportBase from '../components/ImportBase';
 import ZonesAdmin from '../components/ZonesAdmin';
 
@@ -22,7 +24,7 @@ async function exportBackupFile(devs: Deviation[], constats: Constat[]) {
   const b = await buildBackup();
   const blob = new Blob([JSON.stringify(b)], { type: 'application/json' });
   const stamp = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', 'h');
-  await downloadBlob(blob, `Sauvegarde_IMACAB_Gemba_Walk_${stamp}.json`);
+  await downloadBlob(blob, `Sauvegarde_IMACAB_5S_Methodes_${stamp}.json`);
   await setSetting('lastBackupAt', new Date().toISOString());
 }
 
@@ -36,7 +38,7 @@ export default function Parametres() {
   const [theme, setTheme] = useTheme();
   const toast = useToast();
   const lastBackup = useLiveQuery(() => db.settings.get('lastBackupAt'), []);
-  const android = (window as any).GembaAndroid as { version(): number; versionName?(): string; openMigration?(): void } | undefined;
+  const android = androidApp();
   const [busy, setBusy] = useState<'' | 'export' | 'import'>('');
 
   const [catEdit, setCatEdit] = useState<Category | null>(null);
@@ -119,17 +121,18 @@ export default function Parametres() {
       </Section>
 
       <Section title="Application sur téléphone">
+        <AndroidUpdate />
         <div className="space-y-3 text-sm">
           <div className="flex gap-3"><Smartphone size={20} className="text-emerald-600 shrink-0" /><div><b>Android :</b> téléchargez et installez l’application. Elle s’ouvre en ligne : les mises à jour arrivent seules.
             {android ? <>
               <div className="text-xs text-slate-500 mt-1">Application installée : version {android.versionName?.() ?? android.version()}</div>
               {admin && android.openMigration && <button className="btn-secondary !min-h-[40px] mt-2 w-full" onClick={() => android.openMigration!()}><Upload size={16} />Récupérer les données de l’ancienne version</button>}
-            </> : <a className="btn-secondary !min-h-[40px] mt-2 w-full" href="./apk/IMACAB-Gemba-Walk.apk" download data-testid="apk-link"><Download size={16} />Télécharger l’APK Android</a>}</div></div>
+            </> : <a className="btn-secondary !min-h-[40px] mt-2 w-full" href={APK} download data-testid="apk-link"><Download size={16} />Télécharger l’APK Android</a>}</div></div>
           <div className="flex gap-3"><Smartphone size={20} className="text-slate-500 shrink-0" /><div><b>iPhone :</b> ouvrez cette page dans <b>Safari</b>, bouton <b>Partager</b>, puis <b>« Sur l’écran d’accueil »</b>. Même compte, mêmes données.</div></div>
           <div className="flex gap-3"><Smartphone size={20} className="text-slate-500 shrink-0" /><div><b>PC :</b> ouvrez simplement le lien de l’application dans Chrome ou Edge.</div></div>
         </div>
       </Section>
-      <p className="text-center text-xs text-slate-500 my-6">IMACAB Gemba Walk · données en ligne (Firebase)</p>
+      <p className="text-center text-xs text-slate-500 my-6">{APP_NAME} · données en ligne (Firebase)</p>
 
       {/* --- Modales --- */}
       <ImportBase open={importOpen} onClose={() => setImportOpen(false)} />

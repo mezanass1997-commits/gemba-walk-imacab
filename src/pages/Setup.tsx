@@ -1,3 +1,4 @@
+import { LOGO } from '../lib/app';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Trash2, ArrowRight, ArrowLeft, Check, Upload, FileSpreadsheet } from 'lucide-react';
@@ -51,7 +52,7 @@ export default function Setup() {
     <div className="min-h-dvh bg-slate-100 dark:bg-ink-950">
       <div className="bg-ink-900 text-white px-4 pt-6 pb-16">
         <div className="max-w-2xl mx-auto">
-          <div className="flex items-center gap-3"><span className="bg-white rounded-xl px-2.5 py-1.5"><img src="./logo-imacab.png" alt="IMACAB" className="h-8 w-auto" /></span><div><div className="font-extrabold text-lg">GEMBA WALK</div><div className="text-xs uppercase tracking-widest text-slate-400">Configuration initiale</div></div></div>
+          <div className="flex items-center gap-3"><span className="bg-white rounded-xl px-2.5 py-1.5"><img src={LOGO} alt="IMACAB" className="h-12 w-auto" /></span><div><div className="font-extrabold text-lg leading-tight">SERVICE 5S &amp; MÉTHODES</div><div className="text-xs uppercase tracking-widest text-slate-400">Configuration initiale</div></div></div>
           <p className="mt-4 text-slate-300 text-sm">Renseignez votre zone de production en 2 étapes. Tout reste modifiable plus tard dans Machines et Paramètres.</p>
           <div className="flex gap-2 mt-4">{steps.map((s, i) => <div key={s} className="flex-1"><div className={cx('h-1.5 rounded-full', i <= step ? 'bg-brand-500' : 'bg-ink-700')} /><div className={cx('text-xs mt-1 font-semibold', i === step ? 'text-white' : 'text-slate-500')}>{i + 1}. {s}</div></div>)}</div>
         </div>

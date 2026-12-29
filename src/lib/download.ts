@@ -18,7 +18,7 @@ function blobToBase64(blob: Blob): Promise<string> {
 /**
  * Enregistre un fichier.
  * - Navigateur (PC, iPhone, Android) : téléchargement classique (dossier « Téléchargements »).
- * - Application Android : le fichier est écrit dans Téléchargements/IMACAB Gemba Walk.
+ * - Application Android : le fichier est écrit dans Téléchargements/IMACAB 5S Methodes.
  * Retourne un texte décrivant où se trouve le fichier.
  */
 export async function downloadBlob(blob: Blob, filename: string): Promise<string> {

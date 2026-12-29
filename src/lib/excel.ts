@@ -1,3 +1,4 @@
+import { APP_NAME, LOGO } from './app';
 import type ExcelJSType from 'exceljs';
 import type { Category, Deviation, Inspection, Machine, Zone } from '../types';
 import { computeStats, describeRange, monthKeyLabel, reportFile, reportTitle, type Filters, type Stats } from './stats';
@@ -125,23 +126,23 @@ export async function makeThumb(dataUrl: string, max = 360): Promise<Thumb | nul
 }
 export async function loadLogo(): Promise<Thumb | null> {
   try {
-    const blob = await (await fetch('./logo-imacab.png')).blob();
+    const blob = await (await fetch(LOGO)).blob();
     const dataUrl = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(blob); });
     const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = dataUrl; });
     return { dataUrl, w: img.width, h: img.height };
   } catch { return null; }
 }
 
-/** En-tête de la première feuille : logo IMACAB, titre et période */
+/** En-tête de la première feuille : logo, titre et période */
 export function sheetHead(wb: ExcelJSType.Workbook, ws: ExcelJSType.Worksheet, title: string, sub: string, logo?: Thumb | null) {
   // En-tête : logo IMACAB + titre
   ws.mergeCells('B1:I1');
   const t = ws.getCell('B1'); t.value = title;
   t.font = { bold: true, size: 18, color: { argb: C.dark } };
-  t.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }; ws.getRow(1).height = 48;
+  t.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }; ws.getRow(1).height = 54;
   for (let c = 1; c <= 9; c++) ws.getRow(1).getCell(c).border = { bottom: { style: 'thick', color: { argb: 'FFD7141A' } } };
   if (logo) {
-    const lh = 52, lw = Math.round((logo.w / logo.h) * lh);
+    const lh = 58, lw = Math.round((logo.w / logo.h) * lh);
     ws.addImage(wb.addImage({ base64: logo.dataUrl, extension: 'png' }), { tl: { col: 0.08, row: 0.08 }, ext: { width: lw, height: lh } });
   } else ws.getCell('A1').value = 'IMACAB';
   ws.mergeCells('A2:I2');
@@ -177,7 +178,7 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   const dateName = hebdo ? 'Semaine du' : 'Date';
   const enteredCol: Col[] = hebdo ? [{ header: 'Saisi le', key: 'entered', width: 12, fmt: 'dd/mm/yyyy' }] : [];
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'IMACAB Gemba Walk';
+  wb.creator = APP_NAME;
   wb.created = new Date();
   const zoneName = (id: string | null) => input.zones.find((z) => z.id === id)?.name ?? '';
 

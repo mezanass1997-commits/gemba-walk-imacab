@@ -56,7 +56,7 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   ok('Page hebdomadaire vide malgré la tour journalière', (await text(u, 'tour-progress')).startsWith('0/2') && (await text(u, 'tour-devcount')) === '0');
   const week = (await text(u, 'week-label')); ok('Semaine en cours affichée, semaine suivante bloquée', /^Semaine \d+ · en cours$/.test(week) && await u.getByLabel('Semaine suivante').isDisabled(), week);
   await u.getByTestId('participants-edit').click(); await u.getByTestId('participant-input').fill('A. Chef – Production'); await u.getByTestId('participants-done').click();
-  await addDev(u, 'Extrudeuse 1', 'Zone encombrée sem', '100 %', 'pwa-192.png');
+  await addDev(u, 'Extrudeuse 1', 'Zone encombrée sem', '100 %', 'icone-192.png');
   ok('Écart hebdomadaire enregistré', (await text(u, 'tour-devcount')) === '1'); await U.shot('h1-saisie');
   // le collègue voit la même tour de la semaine et la complète
   await t.goto(URL + '#/hebdo');
