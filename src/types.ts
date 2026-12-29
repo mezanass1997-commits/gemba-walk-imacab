@@ -120,7 +120,10 @@ export interface Setting { key: string; value: unknown; }
 /** Compte de l'application (Firebase) */
 export type Role = 'admin' | 'agent';
 export interface Profile {
+  /** identité de l'agent : auteur de ses saisies, ne change jamais */
   uid: string;
+  /** compte Firebase qui porte sa connexion : remplacé quand l'administrateur donne un nouveau mot de passe (absent : uid) */
+  authUid?: string;
   name: string;
   identifiant: string;
   role: Role;

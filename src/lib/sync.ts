@@ -82,7 +82,7 @@ async function settled(c: LocalChange, ref: DocumentReference, accepted: boolean
 function push(c: LocalChange) {
   if (!fs || !profile) return;
   const ref = doc(fs, remotePath(c.table, c.key, c.obj, profile.uid));
-  const meta = { syncAt: serverTimestamp(), by: profile.uid };
+  const meta = { syncAt: serverTimestamp(), by: profile.authUid ?? profile.uid };
   let w: Promise<void> | null = null;
   if (c.table === 'photos') {
     if (c.op === 'delete') w = deleteDoc(ref);
@@ -166,7 +166,9 @@ function listen(path: string, table: SyncedTable, key: string, after?: () => voi
     const since = getLastSync(key);
     const col = collection(fs, path);
     const q = since ? query(col, where('syncAt', '>', Timestamp.fromMillis(since - MARGIN_MS))) : col;
-    unsub = onSnapshot(q, async (snap) => {
+    // includeMetadataChanges : sans lui, rien ne signale que le serveur a répondu « rien de nouveau » quand la copie est déjà à jour,
+    // et l'application se croirait en synchronisation sans fin.
+    unsub = onSnapshot(q, { includeMetadataChanges: true }, async (snap) => {
       const changes = snap.docChanges();
       try {
         await applyRemote(table, changes.map((ch) => ({ id: ch.doc.id, data: ch.type === 'removed' ? null : ch.doc.data({ serverTimestamps: 'estimate' }) })));

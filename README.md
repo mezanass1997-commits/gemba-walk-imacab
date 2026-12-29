@@ -50,7 +50,9 @@ Un nouvel APK n'est nécessaire que si l'application Android elle-même change (
 
 ## 6. Mot de passe oublié, agent qui part
 
-Firebase ne permet pas à l'application de lire ou de changer le mot de passe d'un autre compte. Sans la console : créer un nouveau compte (autre identifiant, mêmes zones) et désactiver l'ancien ; les écarts restent, mais l'agent ne modifie plus ceux de son ancien compte. Pour garder le même identifiant : console Firebase > **Authentication** > **Users** : supprime l'utilisateur, puis recrée le compte dans l'application avec le même identifiant et un nouveau mot de passe. Ses écarts restent.
+**Paramètres** > **Comptes des agents 5S** > la **clé** à côté de l'agent : écrire un nouveau mot de passe et le lui donner. Il garde son identifiant, ses zones, son historique et ses droits sur ses écarts ; l'ancien mot de passe ne marche plus.
+
+Firebase ne permet pas à l'application de changer le mot de passe d'un autre compte : elle crée une nouvelle connexion (`identifiant+clé@…`), y déplace le profil avec la même identité (`ident`) et note la clé dans `logins/{identifiant}`. L'ancienne connexion reste dans la console, sans profil, donc sans accès. Si c'est l'administrateur qui oublie le sien : un autre administrateur peut le changer de la même façon ; sinon, console Firebase.
 
 Bloquer un agent : **Comptes des agents 5S** > crayon > décocher **Compte actif**. Il est déconnecté aussitôt.
 

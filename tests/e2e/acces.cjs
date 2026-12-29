@@ -1,8 +1,10 @@
 /* Accès : l'administrateur ajoute à la main zones, machines et comptes dans l'application (sans la console Firebase) ;
-   chaque agent voit seulement ses zones et leurs machines, dans toutes les pages et dans sa sauvegarde. */
+   chaque agent voit seulement ses zones et leurs machines, dans toutes les pages et dans sa sauvegarde ;
+   mot de passe oublié : l'administrateur en donne un nouveau, l'agent garde son compte et son historique.
+   MODE=anciennes-regles : règles pas encore republiées → tout marche, le changement de mot de passe explique quoi faire. */
 const { chromium, devices } = require('playwright');
 const path = require('path'); const fs = require('fs');
-const URL = process.argv[2];
+const URL = process.argv[2]; const OLD = process.env.MODE === 'anciennes-regles';
 const OUT = path.join(__dirname, 'output'); fs.mkdirSync(OUT, { recursive: true });
 const results = [];
 const vis = (loc, timeout = 6000) => loc.first().waitFor({ state: 'visible', timeout }).then(() => true).catch(() => false);
@@ -44,6 +46,14 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   ok('Compte : machines que l’agent verra', /2 machine\(s\) : Gaineuse 1, Gaineuse 2\./.test(await a.getByTestId('account-machines').textContent())); await a.getByTestId('account-machines').scrollIntoViewIfNeeded(); await A.shot('a2-compte');
   await a.getByTestId('account-save').click(); ok('Compte créé dans l’application', await vis(a.getByTestId('account-row').filter({ hasText: 'Agent Gainage' }).getByText('GAINAGE'), 15000));
   ok('Zone : agent affiché', await vis(zone('GAINAGE').getByText('vue par Agent Gainage')));
+  const key = (n) => a.getByRole('button', { name: `Nouveau mot de passe pour ${n}` }).click();
+  if (OLD) {
+    await key('Agent Gainage'); ok('Anciennes règles : message avec les liens, rien n’est changé', await vis(a.getByTestId('reset-rules').getByRole('link', { name: 'firestore.rules' }), 15000) && !(await a.getByTestId('reset-save').count())); await A.shot('a5-regles');
+    await a.getByRole('dialog').getByRole('button', { name: 'Fermer' }).last().click();
+    const O = await login('gainage', 'a.gain', 'Machine77x'); await O.p.goto(URL + '#/tour'); ok('Anciennes règles : l’agent se connecte et travaille', await until(async () => (await O.p.getByTestId('machine-card').count()) === 2));
+    await O.p.getByTestId('machine-card').first().click(); await O.p.getByTestId('mark-compliant').click(); await a.goto(URL + '#/tour'); ok('Anciennes règles : sa saisie arrive chez l’administrateur', await until(async () => /Conforme/i.test(await a.getByTestId('machine-card').filter({ hasText: 'Gaineuse 1' }).textContent()), 15000));
+    ok('Aucune erreur JavaScript', errors.length === 0, errors.join(' | ').slice(0, 300)); await browser.close(); process.exit(results.every(Boolean) ? 0 : 1);
+  }
   // compte avec une zone écrite directement dans le formulaire
   await a.getByTestId('account-new').click(); await a.getByTestId('account-name').fill('Agent Bobinage'); await a.getByTestId('account-id').fill('a.bob'); await a.getByTestId('account-pw').fill('Machine88x'); await a.getByTestId('account-new-zone').fill('BOBINAGE'); await a.getByTestId('account-save').click();
   ok('Compte avec nouvelle zone : zone créée et donnée à l’agent', await vis(zone('BOBINAGE').getByText('0 machine(s) · vue par Agent Bobinage'), 15000));
@@ -71,6 +81,33 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   await zone('GAINAGE').getByTestId('zone-add-machine').click(); await a.getByTestId('machine-name').fill('Gaineuse 3'); await a.getByTestId('machine-save').click(); ok('Nouvelle machine : l’agent connecté la voit aussitôt', await until(async () => (await cards()) === 3, 15000));
   await a.getByRole('button', { name: 'Modifier Agent Gainage' }).click(); await a.getByTestId('account-zones').getByRole('button', { name: 'EXT', exact: true }).click(); await a.getByTestId('account-zones').getByRole('button', { name: 'GAINAGE', exact: true }).click(); await a.getByTestId('account-save').click();
   ok('Zone changée : l’agent ne voit plus que la nouvelle', await until(async () => (await cards()) === 1 && /Extrudeuse 1/.test(await g.getByTestId('machine-card').first().textContent()), 15000));
+
+  // --- Mot de passe oublié : nouveau mot de passe, même compte, même historique
+  const addDev = async (p, title) => { await p.goto(URL + '#/tour'); await p.getByTestId('machine-card').first().click(); await p.getByTestId('add-deviation').click(); await p.getByTestId('dev-categories').getByRole('button', { name: '5S' }).click(); await p.getByTestId('dev-type-search').fill(title); await p.getByTestId('dev-type-add').click(); await p.getByTestId('dev-save').click(); await p.getByTestId('deviation-card').filter({ hasText: title }).waitFor(); await until(async () => (await p.getByTestId('sync-badge').first().getAttribute('data-pending')) === '0'); };
+  const devOf = (title) => a.evaluate((t) => new Promise((res) => { const q = indexedDB.open('gemba-walk-online'); q.onsuccess = () => { const r = q.result.transaction('deviations').objectStore('deviations').getAll(); r.onsuccess = () => { res(r.result.find((d) => d.title === t) ?? null); q.result.close(); }; }; }), title);
+  const signIn = async (p, pw) => { await p.getByTestId('login-id').fill('a.gain'); await p.getByTestId('login-pw').fill(pw); await p.getByTestId('login-submit').click(); };
+  const inApp = (p) => p.waitForSelector('[data-testid=sync-badge][data-loaded="1"]', { state: 'attached', timeout: 20000 }).then(() => true).catch(() => false);
+  await g.waitForTimeout(1000); await g.reload(); ok('Rouvrir l’application sans rien de nouveau : chargement terminé (agent)', await inApp(g)); await a.reload(); ok('… et pour l’administrateur', await inApp(a));
+  await addDev(g, 'Fuite avant'); ok('Écart de l’agent reçu', await until(async () => !!(await devOf('Fuite avant'))));
+  await a.goto(URL + '#/parametres'); const rows = await a.getByTestId('account-row').count();
+  await key('Agent Gainage'); await a.getByTestId('reset-pw').fill('court1'); await a.getByTestId('reset-save').click(); ok('Nouveau mot de passe trop court refusé', await vis(a.getByText('au moins 8 caractères'))); await A.shot('a5-cle');
+  await a.getByTestId('reset-pw').fill('Nouveau99k'); await a.getByTestId('reset-save').click(); ok('Mot de passe changé par l’administrateur', await vis(a.getByTestId('reset-done').getByText('a.gain'), 20000)); await A.shot('a6-change');
+  await a.getByRole('dialog').getByRole('button', { name: 'Fermer' }).last().click(); ok('Même nombre de comptes, mêmes zones', (await a.getByTestId('account-row').count()) === rows && await vis(a.getByTestId('account-row').filter({ hasText: 'Agent Gainage' }).filter({ hasText: 'a.gain' }).getByText('EXT', { exact: true })));
+  ok('Téléphone encore connecté : prévenu', /mot de passe a été changé/.test(await g.getByTestId('blocked-msg').textContent({ timeout: 15000 })));
+  await g.getByRole('button', { name: 'Se déconnecter' }).click(); await signIn(g, 'Machine77x'); ok('Ancien mot de passe refusé', await vis(g.getByText('Identifiant ou mot de passe incorrect.'), 15000));
+  await signIn(g, 'Nouveau99k'); ok('Même identifiant, nouveau mot de passe : connecté', await inApp(g));
+  await g.goto(URL + '#/tour/historique'); const card = g.getByTestId('deviation-card').filter({ hasText: 'Fuite avant' }); ok('Son historique est là', await vis(card, 15000));
+  await card.first().click(); ok('Il peut encore modifier et supprimer son ancien écart', await vis(g.getByTestId('dev-edit')) && await vis(g.getByTestId('dev-delete'))); await g.getByTestId('dev-edit').click(); await g.getByTestId('dev-description').fill('Joint à changer'); await g.getByTestId('dev-save').click();
+  ok('Modification acceptée par le serveur', await until(async () => (await devOf('Fuite avant')).description === 'Joint à changer', 15000));
+  await addDev(g, 'Fuite après'); ok('Nouvel écart : même auteur que l’ancien', await until(async () => { const x = await devOf('Fuite après'), y = await devOf('Fuite avant'); return !!x && x.createdBy === y.createdBy; }, 15000));
+  // l'agent choisit le sien, puis l'oublie de nouveau
+  await g.goto(URL + '#/parametres'); await g.getByRole('button', { name: 'Mot de passe', exact: true }).click(); await g.getByLabel('Mot de passe actuel').fill('Nouveau99k'); await g.getByLabel('Nouveau mot de passe').fill('Prefere55z'); await g.getByLabel('Confirmer').fill('Prefere55z'); await g.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click(); await g.getByRole('dialog').waitFor({ state: 'detached' });
+  const G2 = await open('gainage-2'); await signIn(G2.p, 'Prefere55z'); ok('Mot de passe choisi par l’agent : marche sur un autre téléphone', await inApp(G2.p));
+  await key('Agent Gainage'); await a.getByTestId('reset-pw').fill('Encore33w'); await a.getByTestId('reset-save').click(); await a.getByTestId('reset-done').waitFor(); await a.getByRole('dialog').getByRole('button', { name: 'Fermer' }).last().click();
+  await G2.p.getByRole('button', { name: 'Se déconnecter' }).click(); await signIn(G2.p, 'Encore33w'); await inApp(G2.p); await G2.p.goto(URL + '#/tour/historique'); ok('Deuxième changement : connecté, historique complet', await vis(G2.p.getByTestId('deviation-card').filter({ hasText: 'Fuite avant' }), 15000) && await vis(G2.p.getByTestId('deviation-card').filter({ hasText: 'Fuite après' })));
+  await a.getByTestId('account-new').click(); await a.getByTestId('account-name').fill('Autre'); await a.getByTestId('account-id').fill('A.Gain'); await a.getByTestId('account-pw').fill('Machine77x'); await a.getByTestId('account-zones').getByRole('button', { name: 'EXT', exact: true }).click(); await a.getByTestId('account-save').click();
+  ok('Identifiant déjà pris : refusé', await vis(a.getByText('Cet identifiant est déjà utilisé par un autre compte.'), 15000)); await a.getByRole('button', { name: 'Annuler' }).last().click();
+
   ok('Pas de défilement de côté', await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const W = await A.c.newPage(); await W.setViewportSize({ width: 1366, height: 900 }); await W.goto(URL + '#/parametres'); await W.getByTestId('zone-row').filter({ hasText: 'GAINAGE' }).getByRole('button').first().click(); await W.getByTestId('zones-admin').scrollIntoViewIfNeeded(); await W.waitForTimeout(400); await W.screenshot({ path: path.join(OUT, 'a4-bureau.png'), fullPage: true });
   ok('Aucune erreur JavaScript', errors.length === 0, errors.join(' | ').slice(0, 400));

@@ -33,8 +33,9 @@ export function fb(): { app: FirebaseApp; auth: Auth; fs: Firestore } {
   return { app: app!, auth: auth!, fs: fs! };
 }
 
-/** Identifiant (ex. « a.nom ») → adresse utilisée par Firebase */
-export const toEmail = (identifiant: string) => `${normalizeIdentifiant(identifiant)}@${LOGIN_DOMAIN}`;
+/** Identifiant (ex. « a.nom ») → adresse utilisée par Firebase ; avec une clé après un changement de mot de passe par l'administrateur.
+    « + » est interdit dans un identifiant : deux agents ne peuvent pas avoir la même adresse. */
+export const toEmail = (identifiant: string, cle = '') => `${normalizeIdentifiant(identifiant)}${cle && `+${cle}`}@${LOGIN_DOMAIN}`;
 export function normalizeIdentifiant(s: string): string { return s.trim().toLowerCase(); }
 export function checkIdentifiant(s: string): string | null {
   const v = normalizeIdentifiant(s);

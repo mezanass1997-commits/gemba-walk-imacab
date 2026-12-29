@@ -5,6 +5,7 @@ rules_version = '2';
 // - il modifie ou supprime seulement les écarts qu'il a saisis, et peut solder tout écart de ses zones ;
 // - il ajoute, affecte, retire ou supprime les opérateurs de ses zones ;
 // - il saisit des constats d'anomalie et suit leurs actions (la décision est saisie par l'administrateur) ;
+// - l'administrateur donne un nouveau mot de passe à un agent, qui garde son compte et son historique ;
 // - l'administrateur voit tout, gère zones, machines, opérateurs, catégories, postes et comptes.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -21,7 +22,9 @@ service cloud.firestore {
     function notDeleted() { return d().get('deleted', false) == false; }
     function zoneOk(z) { return (z == '_none' && d().get('zoneId', null) == null) || d().get('zoneId', null) == z; }
     function sameAuthor() { return d().get('createdBy', null) == resource.data.get('createdBy', null); }
-    function isAuthor() { return resource.data.get('createdBy', null) == request.auth.uid; }
+    // Identité de l'agent : ne change pas quand l'administrateur lui donne un nouveau mot de passe (nouvelle clé de connexion)
+    function me() { return prof().get('ident', request.auth.uid); }
+    function isAuthor() { return resource.data.get('createdBy', null) == me(); }
     function shortStr(k, n) { return !(k in d()) || d()[k] == null || (d()[k] is string && d()[k].size() <= n); }
 
     // Première installation : le premier compte devient administrateur (une seule fois).
@@ -35,12 +38,13 @@ service cloud.firestore {
 
     // Comptes : nom, identifiant, rôle, zones, actif.
     function validUser() {
-      return d().keys().hasOnly(['name', 'identifiant', 'role', 'zones', 'actif', 'createdAt'])
+      return d().keys().hasOnly(['name', 'identifiant', 'role', 'zones', 'actif', 'createdAt', 'ident'])
         && d().name is string && d().name.size() <= 80
         && d().identifiant is string && d().identifiant.size() <= 40
         && d().role in ['admin', 'agent']
         && d().zones is list && d().zones.size() <= 30
-        && d().actif is bool;
+        && d().actif is bool
+        && shortStr('ident', 128);
     }
     match /users/{uid} {
       allow get: if signedIn() && (request.auth.uid == uid || admin());
@@ -53,9 +57,16 @@ service cloud.firestore {
 
       // Tours de ligne (date + poste) : propres à chaque compte.
       match /rounds/{rid} {
-        allow read: if active() && request.auth.uid == uid;
-        allow create, update: if active() && request.auth.uid == uid && meta();
+        allow read: if active() && me() == uid;
+        allow create, update: if active() && me() == uid && meta();
       }
+    }
+
+    // Clé de connexion d'un identifiant, posée quand l'administrateur donne un nouveau mot de passe.
+    // Lue avant la connexion (elle ne contient aucun mot de passe) ; la liste n'est pas lisible.
+    match /logins/{identifiant} {
+      allow get: if true;
+      allow create, update: if admin() && d().keys().hasOnly(['cle', 'at']) && d().cle is string && d().cle.matches('[a-z0-9]{8,20}') && d().at == request.time;
     }
 
     // Référentiels : lus par tout compte actif, modifiés par l'administrateur.
@@ -93,7 +104,7 @@ service cloud.firestore {
     match /zones/{z}/inspections/{id} {
       allow read: if inZone(z);
       allow create: if inZone(z) && zoneOk(z) && meta() && notDeleted()
-        && (admin() || d().get('createdBy', null) == request.auth.uid);
+        && (admin() || d().get('createdBy', null) == me());
       allow update: if inZone(z) && zoneOk(z) && meta() && sameAuthor()
         && (notDeleted() || admin() || isAuthor());
     }
@@ -107,7 +118,7 @@ service cloud.firestore {
     match /zones/{z}/deviations/{id} {
       allow read: if inZone(z);
       allow create: if inZone(z) && zoneOk(z) && meta() && notDeleted() && validDev()
-        && (admin() || d().get('createdBy', null) == request.auth.uid);
+        && (admin() || d().get('createdBy', null) == me());
       // Auteur ou administrateur : tout. Autre agent de la zone : solder (statut, action, photo après) ou changer l'opérateur.
       allow update: if inZone(z) && zoneOk(z) && meta() && validDev() && sameAuthor()
         && (admin() || isAuthor()
@@ -137,7 +148,7 @@ service cloud.firestore {
     match /zones/{z}/constats/{id} {
       allow read: if inZone(z);
       allow create: if inZone(z) && zoneOk(z) && validConstat() && notDeleted()
-        && (admin() || (d().get('createdBy', null) == request.auth.uid && noDecision(d())));
+        && (admin() || (d().get('createdBy', null) == me() && noDecision(d())));
       allow update: if inZone(z) && zoneOk(z) && validConstat() && sameAuthor()
         && (admin() || (resource.data.get('status', 'en_cours') != 'solde'
             && !changed().hasAny(['qteTraiter', 'decision', 'decisionNote', 'decRespNom', 'decRespDate', 'decDirNom', 'decDirDate',
@@ -153,7 +164,7 @@ service cloud.firestore {
       allow create: if inZone(z) && zoneOk(z)
         && d().keys().hasOnly(['id', 'dataUrl', 'createdAt', 'zoneId', 'createdBy'])
         && d().dataUrl is string && d().dataUrl.size() < 1000000 && d().dataUrl[0:11] == 'data:image/'
-        && (admin() || d().get('createdBy', null) == request.auth.uid);
+        && (admin() || d().get('createdBy', null) == me());
       allow delete: if inZone(z) && (admin() || isAuthor());
     }
   }

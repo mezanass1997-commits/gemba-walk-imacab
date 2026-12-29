@@ -55,6 +55,35 @@ describe('première installation', () => {
   });
 });
 
+describe('nouveau mot de passe donné par l’administrateur', () => {
+  /** Le profil de a1 passe sur la connexion n1, avec la même identité */
+  const move = (db: ReturnType<typeof as>) => {
+    const b = writeBatch(db); b.set(doc(db, 'users/n1'), { name: 'Agent 1', identifiant: 'a1', role: 'agent', zones: ['zA'], actif: true, ident: 'a1' });
+    b.delete(doc(db, 'users/a1')); b.set(doc(db, 'logins/a1'), { cle: 'abcd1234efgh', at: serverTimestamp() }); return b.commit();
+  };
+  it('par l’administrateur seulement ; clé lisible avant connexion, liste non', async () => {
+    await assertFails(move(as('a2'))); await assertFails(move(as('a1'))); await assertFails(move(env.unauthenticatedContext().firestore() as never));
+    await assertSucceeds(move(as('admin')));
+    const out = env.unauthenticatedContext().firestore(); await assertSucceeds(getDoc(doc(out, 'logins/a1'))); await assertFails(getDocs(collection(out, 'logins'))); await assertFails(getDocs(collection(as('a2'), 'logins')));
+    for (const bad of [{ cle: 'abcd1234efgh', at: serverTimestamp(), pw: 'x' }, { cle: 'AB@', at: serverTimestamp() }, { cle: 'abcd1234efgh', at: Timestamp.fromMillis(0) }]) await assertFails(setDoc(doc(as('admin'), 'logins/a2'), bad));
+  });
+  it('la nouvelle connexion garde les saisies de l’agent ; l’ancienne n’a plus accès', async () => {
+    await assertSucceeds(move(as('admin')));
+    const n = as('n1'), old = as('a1');
+    await assertFails(getDoc(doc(old, 'zones/zA/deviations/d1'))); await assertFails(setDoc(doc(old, 'zones/zA/deviations/d1'), { title: 'x', ...meta('a1') }, { merge: true }));
+    await assertSucceeds(setDoc(doc(n, 'zones/zA/deviations/d1'), { title: 'Modifié', ...meta('n1') }, { merge: true }));
+    await assertSucceeds(setDoc(doc(n, 'zones/zA/deviations/d2'), { ...dev('a1', 'zA'), id: 'd2', ...meta('n1') }));
+    await assertFails(setDoc(doc(n, 'zones/zA/deviations/d3'), { ...dev('a2', 'zA'), id: 'd3', ...meta('n1') }));   // pas au nom d'un autre
+    await assertFails(setDoc(doc(n, 'zones/zA/deviations/d4'), { ...dev('n1', 'zA'), id: 'd4', ...meta('n1') }));   // une seule identité
+    await assertFails(getDoc(doc(n, 'zones/zB/deviations/x')));
+    await assertSucceeds(setDoc(doc(n, 'users/a1/rounds/r1'), { id: 'r1', date: '2026-12-21', shiftId: 'jour', ...meta('n1') })); await assertFails(getDoc(doc(as('a2'), 'users/a1/rounds/r1')));
+    await assertSucceeds(deleteDoc(doc(n, 'zones/zA/photos/p1')));
+  });
+  it('un agent ne prend pas l’identité d’un autre', async () => {
+    await assertFails(setDoc(doc(as('a2'), 'users/a2'), { ident: 'a1' }, { merge: true })); await assertFails(setDoc(doc(as('intrus'), 'users/intrus'), { name: 'X', identifiant: 'x', role: 'agent', zones: ['zA'], actif: true, ident: 'a1' }));
+  });
+});
+
 describe('référentiels', () => {
   it('lus par tous, modifiés par l’administrateur seulement', async () => {
     await assertSucceeds(getDoc(doc(as('b1'), 'zones/zA')));
