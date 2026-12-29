@@ -1,42 +1,75 @@
 import type { Constat, Deviation, Inspection, Machine } from '../types';
 import { kgOf } from './constatStats';
-import { enteredOn, isoWeek, mondayOf, weekLabel } from './hebdo';
+import { enteredOn, isoWeek, mondayOf, weekLabel, type TourKind } from './hebdo';
 import { monthLabel, MONTHS_FR } from './stats';
-import { addDays, parseISODate, pct, toISODate } from './utils';
+import { addDays, frDate, frDateLong, parseISODate, pct, toISODate } from './utils';
 
-/* Tableau de bord : évolution des trois suivis sur les mêmes périodes (12 semaines ou 12 mois). */
-export type Step = 'semaine' | 'mois';
-export interface Bucket { key: string; from: string; to: string; label: string; full: string; }
-export function buckets(step: Step, todayStr: string, n = 12): Bucket[] {
-  if (step === 'semaine') {
-    const cur = mondayOf(todayStr);
-    return Array.from({ length: n }, (_, i) => { const from = addDays(cur, -7 * (n - 1 - i)); return { key: from, from, to: addDays(from, 6), label: `S${isoWeek(from).week}`, full: weekLabel(from) }; });
+/* Tableau de bord : les trois suivis sur la période choisie, comparée à la précédente, et leur évolution. */
+export type HomePeriod = 'jour' | 'semaine' | 'mois' | 'perso';
+export interface HomeFilter { period: HomePeriod; from: string; to: string; }
+export interface Range { from: string; to: string; }
+type Step = 'jour' | 'semaine' | 'mois' | 'annee';
+export interface Bucket extends Range { key: string; label: string; full: string; }
+const monthEnd = (from: string) => { const d = parseISODate(from); return toISODate(new Date(d.getFullYear(), d.getMonth() + 1, 0)); };
+const monthStart = (day: string, shift = 0) => { const d = parseISODate(day); return toISODate(new Date(d.getFullYear(), d.getMonth() + shift, 1)); };
+const daysIn = (r: Range) => Math.round((parseISODate(r.to).getTime() - parseISODate(r.from).getTime()) / 864e5) + 1;
+
+/** Dates personnalisées : une date vide vaut aujourd'hui, l'ordre est remis si besoin */
+export function customRange(f: HomeFilter, today: string): Range { const a = f.from || f.to || today, b = f.to || f.from || today; return a <= b ? { from: a, to: b } : { from: b, to: a }; }
+
+export interface PeriodView { range: Range; prev: Range; title: string; /** « cette semaine » */ cur: string; /** « sem. préc. » */ before: string; }
+/** Période choisie. Le GEMBA WALK se fait par semaine : « Aujourd'hui » y montre la semaine en cours, et une période personnalisée ses semaines entières. */
+export function periodView(f: HomeFilter, today: string, kind: TourKind | 'constats' = 'jour'): PeriodView {
+  const period = f.period === 'jour' && kind === 'hebdo' ? 'semaine' : f.period;
+  if (period === 'jour') return { range: { from: today, to: today }, prev: { from: addDays(today, -1), to: addDays(today, -1) }, title: frDateLong(today), cur: 'aujourd’hui', before: 'hier' };
+  if (period === 'semaine') { const m = mondayOf(today); return { range: { from: m, to: addDays(m, 6) }, prev: { from: addDays(m, -7), to: addDays(m, -1) }, title: weekLabel(m), cur: 'cette semaine', before: 'sem. préc.' }; }
+  if (period === 'mois') { const m = monthStart(today), p = monthStart(today, -1); return { range: { from: m, to: monthEnd(m) }, prev: { from: p, to: monthEnd(p) }, title: monthLabel(m.slice(0, 7)), cur: 'ce mois', before: 'mois préc.' }; }
+  const r = customRange(f, today), range = kind === 'hebdo' ? { from: mondayOf(r.from), to: r.to } : r, n = kind === 'hebdo' ? Math.ceil(daysIn(range) / 7) * 7 : daysIn(range);
+  return { range, prev: { from: addDays(range.from, -n), to: addDays(range.from, -1) }, title: r.from === r.to ? frDate(r.from) : `Du ${frDate(r.from)} au ${frDate(r.to)}`, cur: 'sur la période', before: 'période préc.' };
+}
+
+const bucket = (step: Step, from: string, to: string): Bucket => {
+  const d = parseISODate(from), m = d.getMonth();
+  if (step === 'jour') return { key: from, from, to, label: frDate(from).slice(0, 5), full: frDateLong(from) };
+  if (step === 'semaine') return { key: from, from, to, label: `S${isoWeek(from).week}`, full: weekLabel(from) };
+  if (step === 'mois') return { key: from, from, to, label: MONTHS_FR[m].slice(0, m === 5 || m === 6 ? 4 : 3), full: monthLabel(from.slice(0, 7)) };
+  return { key: from, from, to, label: from.slice(0, 4), full: `Année ${from.slice(0, 4)}` };
+};
+/** Découpe une période en jours, semaines, mois ou années ; les bords sont coupés aux dates choisies */
+function split(step: Step, r: Range): Bucket[] {
+  const out: Bucket[] = [];
+  for (let from = r.from; from <= r.to;) {
+    const end = step === 'jour' ? from : step === 'semaine' ? addDays(mondayOf(from), 6) : step === 'mois' ? monthEnd(from) : `${from.slice(0, 4)}-12-31`;
+    out.push(bucket(step, from, end < r.to ? end : r.to)); from = addDays(end, 1);
   }
-  const d = parseISODate(todayStr);
-  return Array.from({ length: n }, (_, i) => {
-    const m = new Date(d.getFullYear(), d.getMonth() - (n - 1 - i), 1), from = toISODate(m), ym = from.slice(0, 7);
-    return { key: ym, from, to: toISODate(new Date(m.getFullYear(), m.getMonth() + 1, 0)), label: MONTHS_FR[m.getMonth()].slice(0, m.getMonth() === 5 || m.getMonth() === 6 ? 4 : 3), full: monthLabel(ym) };
-  });
+  return out;
 }
-const within = (d: string, b: Bucket) => d >= b.from && d <= b.to;
+/** Barres de l'évolution : la période en cours et les précédentes (14 jours, 12 semaines, 12 mois), ou le détail d'une période personnalisée */
+export function evolution(f: HomeFilter, today: string, kind: TourKind | 'constats' = 'jour'): { list: Bucket[]; title: string } {
+  const period = f.period === 'jour' && kind === 'hebdo' ? 'semaine' : f.period;
+  if (period === 'jour') return { list: split('jour', { from: addDays(today, -13), to: today }), title: 'Évolution par jour (14 derniers jours)' };
+  if (period === 'semaine') { const m = mondayOf(today); return { list: split('semaine', { from: addDays(m, -77), to: addDays(m, 6) }), title: 'Évolution par semaine (12 dernières)' }; }
+  if (period === 'mois') return { list: split('mois', { from: monthStart(today, -11), to: monthEnd(monthStart(today)) }), title: 'Évolution par mois (12 derniers)' };
+  const r = periodView(f, today, kind).range, n = daysIn(r);
+  // au-delà de 16 jours, des barres par jour seraient illisibles sur téléphone
+  const step: Step = n <= 16 && kind !== 'hebdo' ? 'jour' : n <= 183 ? 'semaine' : n <= 1100 ? 'mois' : 'annee';
+  return { list: split(step, r), title: `Évolution par ${{ jour: 'jour', semaine: 'semaine', mois: 'mois', annee: 'année' }[step]}` };
+}
 
-export interface TourPoint { key: string; label: string; full: string; releves: number; soldes: number; realisation: number; }
-/** Par période : écarts relevés, écarts soldés (à leur date de solde), machines auditées au moins une fois (% du parc actif) */
-export function tourSeries(devs: Deviation[], insps: Inspection[], machines: Machine[], list: Bucket[]): TourPoint[] {
+export const within = (d: string, r: Range) => d >= r.from && d <= r.to;
+export interface TourFigures { releves: number; soldes: number; realisation: number; }
+/** Sur une période : écarts relevés, écarts soldés (à leur date de solde), machines auditées au moins une fois (% du parc actif) */
+export function tourFigures(devs: Deviation[], insps: Inspection[], machines: Machine[], r: Range): TourFigures {
   const active = new Set(machines.filter((m) => m.active).map((m) => m.id));
-  return list.map((b) => ({
-    key: b.key, label: b.label, full: b.full,
-    releves: devs.filter((d) => within(d.date, b)).length,
-    soldes: devs.filter((d) => d.status === 'resolu' && within(d.resolutionDate || enteredOn(d), b)).length,
-    realisation: pct(new Set(insps.filter((i) => i.status !== 'en_cours' && active.has(i.machineId) && within(i.date, b)).map((i) => i.machineId)).size, active.size)
-  }));
+  return {
+    releves: devs.filter((d) => within(d.date, r)).length,
+    soldes: devs.filter((d) => d.status === 'resolu' && within(d.resolutionDate || enteredOn(d), r)).length,
+    realisation: pct(new Set(insps.filter((i) => i.status !== 'en_cours' && active.has(i.machineId) && within(i.date, r)).map((i) => i.machineId)).size, active.size)
+  };
 }
-export interface ConstatPoint { key: string; label: string; full: string; constats: number; kg: number; }
-export function constatSeries(constats: Constat[], list: Bucket[]): ConstatPoint[] {
-  return list.map((b) => { const l = constats.filter((c) => within(c.date, b)); return { key: b.key, label: b.label, full: b.full, constats: l.length, kg: kgOf(l) }; });
-}
-/** Période en cours comparée à la précédente */
-export function trend<T>(series: T[], get: (p: T) => number): { now: number; diff: number } {
-  const now = series.length ? get(series[series.length - 1]) : 0, prev = series.length > 1 ? get(series[series.length - 2]) : 0;
-  return { now, diff: Math.round((now - prev) * 100) / 100 };
-}
+export interface ConstatFigures { constats: number; kg: number; }
+export function constatFigures(constats: Constat[], r: Range): ConstatFigures { const l = constats.filter((c) => within(c.date, r)); return { constats: l.length, kg: kgOf(l) }; }
+export const tourSeries = (devs: Deviation[], insps: Inspection[], machines: Machine[], list: Bucket[]) => list.map((b) => ({ ...b, ...tourFigures(devs, insps, machines, b) }));
+export const constatSeries = (constats: Constat[], list: Bucket[]) => list.map((b) => ({ ...b, ...constatFigures(constats, b) }));
+/** Les 12 derniers mois (page Indicateurs des constats) */
+export const lastMonths = (today: string) => evolution({ period: 'mois', from: '', to: '' }, today).list;

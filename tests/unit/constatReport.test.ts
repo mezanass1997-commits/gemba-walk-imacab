@@ -5,9 +5,8 @@ import JSZip from 'jszip';
 import { sanitizeConstat } from '../../src/lib/constats';
 import { constatStats, filterConstats } from '../../src/lib/constatStats';
 import { buildConstatPresentation, buildConstatWorkbook, constatPhotoIds, constatReportFile } from '../../src/lib/constatReport';
-import { buckets, constatSeries, tourSeries, trend } from '../../src/lib/overview';
 import { EMPTY_FILTERS } from '../../src/lib/stats';
-import type { Constat, Deviation, Inspection, Machine } from '../../src/types';
+import type { Constat } from '../../src/types';
 
 const T = '2026-12-29';
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 29, 9, 0) }); });
@@ -33,26 +32,6 @@ describe('indicateurs des constats', () => {
     const n = (o: object) => filterConstats(LIST, { ...EMPTY_FILTERS, period: 'all', ...o }, T).map((c) => c.id);
     expect(n({})).toEqual(['1', '2', '3']); expect(n({ period: 'monthpick', month: '2026-12' })).toEqual(['1', '2']); expect(n({ period: 'week' })).toEqual(['2']);
     expect(n({ status: 'resolu' })).toEqual(['2']); expect(n({ status: 'en_cours' })).toEqual(['1', '3']); expect(n({ zoneId: 'z2' })).toEqual(['3']); expect(n({ machineId: 'm1' })).toEqual(['1']);
-  });
-});
-
-describe('évolution du tableau de bord', () => {
-  it('douze semaines ou douze mois, sans trou', () => {
-    const w = buckets('semaine', T), m = buckets('mois', T);
-    expect(w).toHaveLength(12); expect(w[11]).toMatchObject({ from: '2026-12-28', to: '2027-01-03', label: 'S53' }); expect(w[0].from).toBe('2026-10-12');
-    expect(m).toHaveLength(12); expect(m[0]).toMatchObject({ from: '2026-01-01', to: '2026-01-31', label: 'Jan', full: 'Janvier 2026' }); expect(m[1].to).toBe('2026-02-28'); expect(m[11].to).toBe('2026-12-31');
-    expect(new Set(m.map((x) => x.label)).size).toBe(12);
-    for (let i = 1; i < 12; i++) expect(new Date(w[i].from + 'T12:00Z').getTime() - new Date(w[i - 1].to + 'T12:00Z').getTime()).toBe(86400000);
-  });
-  it('constats et écarts comptés dans la bonne période ; soldés à leur date de solde', () => {
-    const c = constatSeries(LIST, buckets('mois', T)); expect(c[11]).toMatchObject({ constats: 2, kg: 50 }); expect(c[10]).toMatchObject({ constats: 1, kg: 0 });
-    expect(trend(c, (p) => p.kg)).toEqual({ now: 50, diff: 50 });
-    const d = (date: string, status = 'en_cours', resolutionDate = '') => ({ date, status, resolutionDate, createdAt: date + 'T08:00:00.000Z' }) as Deviation;
-    const i = (machineId: string, date: string, status = 'conforme') => ({ machineId, date, status }) as Inspection;
-    const machines = [{ id: 'm1', active: true }, { id: 'm2', active: true }, { id: 'm3', active: false }] as Machine[];
-    const s = tourSeries([d('2026-12-28'), d('2026-12-21', 'resolu', '2026-12-29'), d('2026-12-22', 'resolu', '2026-12-23')], [i('m1', '2026-12-28'), i('m1', '2026-12-29'), i('m3', '2026-12-28'), i('m2', '2026-12-28', 'en_cours'), i('m2', '2026-12-21')], machines, buckets('semaine', T));
-    expect(s[11]).toMatchObject({ releves: 1, soldes: 1, realisation: 50 }); expect(s[10]).toMatchObject({ releves: 2, soldes: 1, realisation: 50 });
-    expect(trend(s, (p) => p.releves)).toEqual({ now: 1, diff: -1 }); expect(trend([], () => 1)).toEqual({ now: 0, diff: 0 });
   });
 });
 

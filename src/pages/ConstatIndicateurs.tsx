@@ -7,7 +7,7 @@ import { ScopePicker, useScope } from '../components/Scope';
 import { ParetoTabs } from '../components/Pareto';
 import { CategoryDonut, EvolutionChart, HBarList } from '../components/Charts';
 import { byCount, byKg, constatStats, filterConstats, fmtKg } from '../lib/constatStats';
-import { buckets, constatSeries } from '../lib/overview';
+import { constatSeries, lastMonths } from '../lib/overview';
 import { describeRange, EMPTY_FILTERS, type Filters } from '../lib/stats';
 import { fmtPct, pct, today } from '../lib/utils';
 
@@ -20,7 +20,7 @@ export default function ConstatIndicateurs() {
   if (all.loading) return <div className="flex justify-center py-20"><Loader2 className="animate-spin" /></div>;
   const data = scope.apply(all), list = filterConstats(data.constats, filters, today()), s = constatStats(list);
   // évolution : les 12 derniers mois, avec les autres filtres (machine, zone, statut)
-  const months = constatSeries(filterConstats(data.constats, { ...filters, period: 'all' }, today()), buckets('mois', today()));
+  const months = constatSeries(filterConstats(data.constats, { ...filters, period: 'all' }, today()), lastMonths(today()));
   const top = s.byMachine[0], toActions = () => nav('/constats');
   return (
     <div>
