@@ -38,7 +38,7 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   const agent = async (id, pw) => { const x = await open(id); await x.p.getByTestId('login-id').fill(id); await x.p.getByTestId('login-pw').fill(pw); await x.p.getByTestId('login-submit').click(); await x.p.waitForSelector('[data-testid=sync-badge][data-loaded="1"]', { state: 'attached', timeout: 20000 }); return x; };
   const [U, T] = await Promise.all([agent('a.un', 'Agent2026a'), agent('a.trois', 'Agent2026c')]); const u = U.p, t = T.p;
   const addDev = async (p, m, tpl, sev, photo) => {
-    await card(p, m).click(); await p.getByTestId('add-deviation').click(); await p.getByTestId('dev-categories').getByRole('button', { name: '5S' }).click(); await p.getByTestId('dev-title').fill(tpl);
+    await card(p, m).click(); await p.getByTestId('add-deviation').click(); await p.getByTestId('dev-categories').getByRole('button', { name: '5S' }).click(); await p.getByTestId('dev-type-search').fill(tpl); await p.getByTestId('dev-type-add').or(p.getByTestId('dev-type-option')).first().click();
     await p.getByTestId('dev-severity').getByRole('button', { name: sev, exact: true }).click(); if (photo) { await p.getByTestId('dev-photo-input').setInputFiles(IMG(photo)); await p.waitForTimeout(300); }
     await p.getByTestId('dev-save').click(); await p.getByTestId('deviation-card').filter({ hasText: tpl }).waitFor(); await p.getByRole('button', { name: 'Fermer' }).last().click();
   };

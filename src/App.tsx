@@ -21,6 +21,7 @@ import Setup from './pages/Setup';
 import { useTheme } from './hooks';
 import { useSession } from './lib/session';
 import { initAuth } from './lib/auth';
+import { missingTypes, shareTypes } from './lib/ecartTypes';
 import { onSyncError, useSyncState } from './lib/sync';
 import { BlockedScreen, FirstInstallScreen, LoadingScreen, LoginScreen, NoConfigScreen } from './pages/Auth';
 
@@ -48,6 +49,18 @@ function SyncErrors() {
 /** Ancienne adresse → nouvelle, avec ses paramètres */
 function Moved({ to }: { to: string }) { return <Navigate to={to + useLocation().search} replace />; }
 
+/** Administrateur : les écarts écrits à la main dans toutes les zones entrent dans la liste de tous les agents */
+function TypesShare() {
+  const sync = useSyncState();
+  const missing = useLiveQuery(async () => missingTypes(await db.categories.toArray(), await db.deviations.toArray()).size, []) ?? 0;
+  useEffect(() => {
+    if (!sync.loaded || !missing) return;
+    const t = setTimeout(() => { shareTypes().catch((e) => console.warn('écarts types', e)); }, 1500);
+    return () => clearTimeout(t);
+  }, [sync.loaded, missing]);
+  return null;
+}
+
 let authStarted = false;
 
 export default function App() {
@@ -64,7 +77,7 @@ export default function App() {
     <UIProvider>
       <SyncErrors />
       <HashRouter>
-        {admin && <FirstRunGate />}
+        {admin && <><FirstRunGate /><TypesShare /></>}
         <Routes>
           <Route path="/configuration" element={admin ? <Setup /> : <Navigate to="/" replace />} />
           <Route element={<Layout />}>

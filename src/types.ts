@@ -34,7 +34,8 @@ export interface Category {
   color: string;
   order: number;
   active: boolean;
-  templates: string[];   // intitulés d'écarts rapides
+  templates: string[];   // écarts types proposés dans la liste
+  hidden?: string[];     // retirés de la liste par l'administrateur (l'historique les garde)
 }
 
 /** Tour à laquelle appartient une fiche : « jour » (suivi journalier) ou « hebdo » (Gemba Walk). Anciennes fiches : matin, apres-midi, nuit. */

@@ -126,7 +126,7 @@ export function sanitize(table: SyncedTable, id: string, raw: DocumentData): any
     case 'zones': return isStr(r.name) ? r : null;
     case 'machines': return isStr(r.name) ? { code: '', type: 'Autre', description: '', active: true, zoneId: null, ...r } : null;
     case 'operators': return isStr(r.name) ? { matricule: '', zoneId: null, active: true, ...r, machineIds: Array.isArray(r.machineIds) ? r.machineIds.filter(isStr) : [] } : null;
-    case 'categories': return isStr(r.name) ? { order: 0, active: true, color: '#64748b', key: null, ...r, templates: Array.isArray(r.templates) ? r.templates.filter(isStr) : [] } : null;
+    case 'categories': return isStr(r.name) ? { order: 0, active: true, color: '#64748b', key: null, ...r, templates: Array.isArray(r.templates) ? r.templates.filter(isStr) : [], hidden: Array.isArray(r.hidden) ? r.hidden.filter(isStr) : [] } : null;
     case 'rounds': return isDate(r.date) && isStr(r.shiftId) ? r : null;
     case 'inspections': return isDate(r.date) && isStr(r.machineId) ? r : null;
     case 'deviations': {

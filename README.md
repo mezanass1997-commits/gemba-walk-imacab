@@ -62,6 +62,7 @@ Bloquer un agent : **Comptes des agents 5S** > crayon > décocher **Compte actif
 - Chacun a ses quatre onglets : **Saisie**, **Indicateurs**, **Historique**, **Rapport** (Excel ou PowerPoint, avec ses seules données).
 - Le **Tableau de bord** montre les trois côte à côte : chiffres de la semaine ou du mois comparés aux précédents, et évolution sur 12 semaines ou 12 mois.
 - Les fiches sont partagées par les agents de la zone. Les suivis ne se mélangent dans aucun rapport ; la fiche d'une machine propose les écarts des deux tours.
+- **Écart type** : liste déroulante avec recherche, par catégorie. Elle contient les écarts types de la catégorie et tous les intitulés déjà saisis ; un écart écrit à la main y entre tout seul. L'appareil de l'administrateur recopie les nouveaux intitulés dans la catégorie, ce qui les donne aux agents de toutes les zones (`src/lib/ecartTypes.ts`). Pour en retirer un : **Paramètres** > **Catégories d'écarts** > effacer sa ligne.
 - On audite les machines seulement : ni opérateur, ni poste (matin, après-midi, nuit).
 
 Technique : une fiche du jour porte `shiftId = 'jour'`, une fiche Gemba Walk `shiftId = 'hebdo'` et la date du lundi (`src/lib/hebdo.ts`). `useData()` ne renvoie que le suivi journalier, `useData('hebdo')` que le Gemba Walk.

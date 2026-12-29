@@ -4,6 +4,9 @@ import { Modal, Segmented, useToast, Field } from './ui';
 import type { Category, Deviation, DevStatus, Inspection, Severity } from '../types';
 import { saveDeviation } from '../lib/repo';
 import PhotoPicker from './PhotoPicker';
+import TypeField from './TypeField';
+import { db } from '../db';
+import { canonicalType, typeOptions } from '../lib/ecartTypes';
 import { getPhoto } from '../lib/sync';
 import { cx, nowTime } from '../lib/utils';
 import { STATUSES } from '../lib/defaults';
@@ -35,11 +38,12 @@ export default function DeviationForm({ open, onClose, inspection, categories, e
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [listOpen, setListOpen] = useState(false);
 
   const reset = (keepCategory = false) => {
     if (!keepCategory) setCategoryId('');
     setTitle(''); setDescription(''); setSeverity('50'); setStatus('en_cours'); setCorrective(''); setResponsible('');
-    setResolutionDate(''); setTime(nowTime()); setPhoto(null); setPhotoChanged(false); setAfterPhoto(null); setAfterChanged(false); setMore(false); setErr('');
+    setResolutionDate(''); setTime(nowTime()); setPhoto(null); setPhotoChanged(false); setAfterPhoto(null); setAfterChanged(false); setMore(false); setErr(''); setListOpen(false);
   };
 
   useEffect(() => {
@@ -47,7 +51,7 @@ export default function DeviationForm({ open, onClose, inspection, categories, e
     if (editing) {
       setCategoryId(editing.categoryId); setTitle(editing.title); setDescription(editing.description); setSeverity(editing.severity);
       setStatus(editing.status); setCorrective(editing.correctiveAction); setResponsible(editing.responsible); setResolutionDate(editing.resolutionDate);
-      setTime(editing.time); setPhotoChanged(false); setAfterChanged(false); setErr('');
+      setTime(editing.time); setPhotoChanged(false); setAfterChanged(false); setErr(''); setListOpen(false);
       setMore(!!(editing.correctiveAction || editing.responsible || editing.resolutionDate));
       setPhoto(null); setAfterPhoto(null);
       if (editing.photoId) getPhoto(editing.photoId, editing.zoneId).then((p) => setPhoto(p));
@@ -56,20 +60,27 @@ export default function DeviationForm({ open, onClose, inspection, categories, e
   }, [open, editing?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cat = active.find((c) => c.id === categoryId);
+  /** Autre catégorie : l'écart type choisi dans l'ancienne liste est retiré, et la nouvelle liste s'ouvre */
+  function chooseCategory(c: Category) {
+    setErr('');
+    if (c.id === categoryId) return;
+    if (!editing) setTitle('');
+    setCategoryId(c.id); setListOpen(!editing);
+  }
 
   async function submit(again: boolean) {
     if (!inspection) return;
     if (!categoryId) { setErr('Choisissez une catégorie.'); return; }
-    if (!title.trim()) { setErr("Saisissez ou sélectionnez l'intitulé de l'écart."); return; }
+    if (!title.trim()) { setErr("Choisissez l'écart type dans la liste, ou écrivez-le."); return; }
     setBusy(true);
     try {
       await saveDeviation(inspection, {
-        categoryId, title, description, severity, status, correctiveAction, responsible, resolutionDate, time,
+        categoryId, title: cat ? canonicalType(typeOptions(cat, await db.deviations.where('categoryId').equals(categoryId).toArray()), title) : title, description, severity, status, correctiveAction, responsible, resolutionDate, time,
         photoDataUrl: photoChanged ? photo : undefined,
         afterPhotoDataUrl: afterChanged ? afterPhoto : undefined
       }, editing?.id);
       toast(editing ? 'Écart modifié' : 'Écart enregistré');
-      if (again && !editing) reset(true); else onClose();
+      if (again && !editing) { reset(true); setListOpen(true); } else onClose();
     } catch (e) { toast((e as Error).message || 'Erreur lors de l’enregistrement', 'error'); }
     finally { setBusy(false); }
   }
@@ -85,7 +96,7 @@ export default function DeviationForm({ open, onClose, inspection, categories, e
           <span className="label">Catégorie *</span>
           <div className="grid grid-cols-2 gap-2" data-testid="dev-categories">
             {active.map((c) => (
-              <button type="button" key={c.id} onClick={() => { setCategoryId(c.id); setErr(''); }}
+              <button type="button" key={c.id} onClick={() => chooseCategory(c)}
                 className={cx('min-h-[52px] rounded-xl border-2 px-3 text-left text-sm font-bold flex items-center gap-2 transition',
                   categoryId === c.id ? 'text-white' : 'border-slate-200 dark:border-ink-700 bg-white dark:bg-ink-850')}
                 style={categoryId === c.id ? { background: c.color, borderColor: c.color } : undefined}>
@@ -95,19 +106,7 @@ export default function DeviationForm({ open, onClose, inspection, categories, e
           </div>
         </div>
 
-        {cat && cat.templates.length > 0 && (
-          <div>
-            <span className="label">Écart type</span>
-            <div className="flex flex-wrap gap-2" data-testid="dev-templates">
-              {cat.templates.map((t) => (
-                <button type="button" key={t} className={title === t ? 'chip-on' : 'chip-off'} onClick={() => { setTitle(t); setErr(''); }}>{t}</button>
-              ))}
-            </div>
-          </div>
-        )}
-        <Field label="Intitulé de l'écart *">
-          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex. Défaut de diamètre" data-testid="dev-title" />
-        </Field>
+        <TypeField category={cat} value={title} onChange={(v) => { setTitle(v); setErr(''); }} open={listOpen} setOpen={setListOpen} />
 
         <div>
           <span className="label">Sévérité</span>

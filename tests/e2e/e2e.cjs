@@ -12,6 +12,13 @@ const vis = (loc, timeout = 5000) => loc.first().waitFor({ state: 'visible', tim
 const ignorable = (t) => /Could not reach Cloud Firestore|ERR_INTERNET_DISCONNECTED|net::ERR_|WebChannelConnection|Failed to load resource|@firebase\/firestore/.test(t);
 const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extra }); console.log(`${cond ? '✔' : '✘'} ${name}${extra ? ' — ' + extra : ''}`); };
 
+/** Écart type : choisi dans la liste déroulante, ou écrit à la main */
+const pickType = async (p, label) => {
+  if (!(await p.getByTestId('dev-type-panel').count())) await p.getByTestId('dev-type').click();
+  await p.getByTestId('dev-type-search').fill(label);
+  const o = p.getByTestId('dev-type-option').filter({ hasText: new RegExp('^' + label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') });
+  if (await o.count()) await o.first().click(); else await p.getByTestId('dev-type-add').click();
+};
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ ...devices['Pixel 7'], acceptDownloads: true, locale: 'fr-FR', timezoneId: 'Europe/Paris' });
@@ -97,12 +104,15 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   const stOpts = await page.getByTestId('dev-status').getByRole('button').allTextContents();
   ok('Statut : seulement « En cours » et « Soldé », « En cours » par défaut', JSON.stringify(stOpts) === JSON.stringify(['En cours', 'Soldé']) && (await page.getByTestId('dev-status').getByRole('button', { name: 'En cours' }).getAttribute('class')).includes('shadow'), stOpts.join(','));
   await page.getByTestId('dev-categories').getByRole('button', { name: '5S' }).click();
-  await page.getByTestId('dev-templates').getByRole('button', { name: 'Sol sale' }).click();
+  ok('Écart type : la liste s’ouvre dès la catégorie choisie', await vis(page.getByTestId('dev-type-panel')) && (await page.getByTestId('dev-type-option').count()) === 5);
+  await page.getByTestId('dev-type-search').fill('RANGE'); ok('Écart type : recherche sans accents', (await page.getByTestId('dev-type-option').allTextContents()).sort().join('|') === 'Matériel non rangé|Poste mal rangé'); await shot('05b-liste-types');
+  await page.getByTestId('dev-type-search').fill('sol  SALE'); ok('Écart type : pas de doublon proposé pour « sol  SALE »', !(await page.getByTestId('dev-type-add').count())); await page.getByTestId('dev-type-search').press('Enter');
+  ok('Écart type : repris comme dans la liste', (await page.getByTestId('dev-type').textContent()) === 'Sol sale');
   await page.getByTestId('dev-severity').getByRole('button', { name: '25 %' }).click();
   await shot('05-deviation-form');
   await page.getByTestId('dev-save-new').click();
   await page.getByTestId('dev-categories').getByRole('button', { name: 'Production NC' }).click();
-  await page.getByTestId('dev-templates').getByRole('button', { name: 'Défaut de diamètre' }).click();
+  await pickType(page, 'Défaut de diamètre');
   await page.getByTestId('dev-severity').getByRole('button', { name: '100 %' }).click();
   await page.getByTestId('dev-description').fill('Diamètre mesuré 2,9 mm pour 2,5 mm nominal');
   await page.getByTestId('dev-photo-input').setInputFiles(path.join(__dirname, '../../public/pwa-192.png'));
@@ -115,14 +125,14 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   // Modification d'un écart
   await page.getByTestId('deviation-card').filter({ hasText: 'Sol sale' }).click();
   await page.getByTestId('dev-edit').click();
-  await page.getByTestId('dev-title').fill('Sol sale – huile au sol');
+  await pickType(page, 'Sol sale – huile au sol');
   await page.getByTestId('dev-save').click();
   await page.waitForTimeout(300);
   ok('Modification écart', await vis(page.getByText('Sol sale – huile au sol')));
   // Suppression d'un écart (ajout puis suppression)
   await page.getByTestId('add-deviation').click();
   await page.getByTestId('dev-categories').getByRole('button', { name: 'Autre' }).click();
-  await page.getByTestId('dev-title').fill('Écart à supprimer');
+  await pickType(page, 'Écart à supprimer');
   await page.getByTestId('dev-save').click();
   await page.waitForTimeout(300);
   await page.getByTestId('deviation-card').filter({ hasText: 'Écart à supprimer' }).click();
@@ -135,7 +145,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await page.getByTestId('machine-card').filter({ hasText: 'Gaineuse 1' }).click();
   await page.getByTestId('add-deviation').click();
   await page.getByTestId('dev-categories').getByRole('button', { name: 'Déchets' }).click();
-  await page.getByTestId('dev-templates').getByRole('button', { name: 'Perte matière' }).click();
+  await pickType(page, 'Perte matière');
   await page.getByTestId('dev-save').click();
   await page.waitForTimeout(300);
   await closeModal();
@@ -458,7 +468,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await A1.p.getByTestId('machine-card').filter({ hasText: 'Extrudeuse 2' }).click();
   await A1.p.getByTestId('add-deviation').click();
   await A1.p.getByTestId('dev-categories').getByRole('button', { name: '5S' }).click();
-  await A1.p.getByTestId('dev-title').fill('Fuite huile EXT-02');
+  await pickType(A1.p, 'Fuite huile EXT-02');
   await A1.p.getByTestId('dev-severity').getByRole('button', { name: '75 %' }).click();
   const gal = A1.p.getByTestId('dev-photo-input-gallery');
   ok('Photo : bouton Galerie (sans forcer l’appareil photo)', await vis(A1.p.getByTestId('dev-photo-input-gallery-btn')) && (await gal.getAttribute('capture')) === null && (await A1.p.getByTestId('dev-photo-input').getAttribute('capture')) === 'environment');
@@ -511,6 +521,18 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   const a3cards = await A3.p.getByTestId('machine-card').allTextContents();
   ok('Agent Câblage : seulement Armure 1 bis', a3cards.length === 1 && a3cards[0].includes('Armure'), a3cards.join('|'));
   ok('Agent Câblage : aucun écart de l’Extrusion', (await histCount(A3.p)) === 0);
+  // Écart écrit à la main par un agent d'une autre zone : arrivé dans la liste de tous (par l'appareil de l'administrateur)
+  { await A3.p.goto(URL + '#/tour'); await A3.p.getByTestId('machine-card').first().click(); await A3.p.getByTestId('add-deviation').click(); await A3.p.getByTestId('dev-categories').getByRole('button', { name: '5S' }).click();
+    const opt = A3.p.getByTestId('dev-type-option').filter({ hasText: 'Fuite huile EXT-02' });
+    ok('Écart écrit à la main : dans la liste des autres zones', await vis(opt, 20000)); await A3.p.screenshot({ path: path.join(OUT, '22-liste-agent.png') });
+    // l'administrateur le retire de la liste : il ne revient pas de l'historique
+    await page.goto(URL + '#/parametres'); await page.locator('li', { hasText: '5S' }).filter({ hasText: 'écart(s) type' }).getByRole('button', { name: 'Modifier' }).click();
+    const lignes = (await page.getByTestId('cat-types').inputValue()).split('\n'); ok('Paramètres : la liste contient les écarts de l’historique', lignes.includes('Fuite huile EXT-02') && lignes.includes('Sol sale – huile au sol'), String(lignes.length));
+    await page.getByTestId('cat-types').fill(lignes.filter((l) => l !== 'Fuite huile EXT-02').join('\n')); await page.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click();
+    ok('Écart retiré de la liste par l’administrateur', await opt.waitFor({ state: 'detached', timeout: 15000 }).then(() => true).catch(() => false)); await page.waitForTimeout(2500); ok('… et il ne revient pas', (await opt.count()) === 0);
+    // texte écrit sans appuyer sur « Ajouter »
+    await A3.p.getByTestId('dev-type-search').fill('Rouleau  usé'); await A3.p.getByTestId('dev-severity').getByRole('button', { name: '50 %' }).click(); ok('Texte écrit gardé sans « Ajouter »', (await A3.p.getByTestId('dev-type').textContent()) === 'Rouleau usé' && !(await A3.p.getByTestId('dev-type-panel').count()));
+    await A3.p.getByRole('button', { name: 'Fermer' }).last().click(); await A3.p.getByRole('button', { name: 'Fermer' }).last().click(); }
   ok('Agent : pas de gestion des comptes ni des machines', await (async () => { await A3.p.goto(URL + '#/parametres'); await A3.p.getByTestId('my-account').waitFor(); return (await A3.p.getByTestId('accounts').count()) === 0 && (await A3.p.getByTestId('open-import').count()) === 0; })());
   ok('Mon compte : zone affichée', (await A3.p.getByTestId('my-zones').textContent()) === 'Câblage');
   // Périmètre de l'administrateur : vue d'un agent
@@ -534,7 +556,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await A1.p.getByTestId('machine-card').filter({ hasText: 'Extrudeuse 2' }).click();
   await A1.p.getByTestId('add-deviation').click();
   await A1.p.getByTestId('dev-categories').getByRole('button', { name: 'Sécurité' }).click();
-  await A1.p.getByTestId('dev-title').fill('Écart saisi hors ligne');
+  await pickType(A1.p, 'Écart saisi hors ligne');
   await A1.p.getByTestId('dev-save').click();
   await A1.p.waitForTimeout(500);
   ok('Hors ligne : écart enregistré sur le téléphone', await vis(A1.p.getByTestId('deviation-card').filter({ hasText: 'Écart saisi hors ligne' })));

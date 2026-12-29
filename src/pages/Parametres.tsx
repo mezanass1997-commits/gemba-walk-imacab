@@ -8,6 +8,7 @@ import { PageHeader, Modal, Segmented, Field, useConfirm, useToast } from '../co
 import { deleteZone, saveZone } from '../lib/repo';
 import { buildBackup, restoreBackup, validateBackup, TABLE_LABELS, type Validation, type TableName } from '../lib/backup';
 import { fetchPhotos } from '../lib/sync';
+import { editTypes } from '../lib/ecartTypes';
 import { AccountsAdmin, MyAccount } from '../components/Accounts';
 import type { Constat, Deviation } from '../types';
 import { downloadBlob } from '../lib/download';
@@ -175,7 +176,7 @@ function CategoryModal({ cat, onClose }: { cat: Category; onClose: () => void })
   const [tpl, setTpl] = useState(cat.templates.join('\n'));
   async function save() {
     if (!c.name.trim()) return;
-    const rec = { ...c, name: c.name.trim(), id: c.id || uid(), templates: tpl.split('\n').map((t) => t.trim()).filter(Boolean) };
+    const rec = { ...c, name: c.name.trim(), id: c.id || uid(), ...editTypes(cat, tpl) };
     await db.categories.put(rec); toast('Catégorie enregistrée'); onClose();
   }
   async function remove() {
@@ -192,7 +193,7 @@ function CategoryModal({ cat, onClose }: { cat: Category; onClose: () => void })
           <div className="flex-1"><Field label="Nom"><input className="input" value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} /></Field></div>
           <label><span className="label">Couleur</span><input type="color" className="h-[50px] w-16 rounded-xl border border-slate-300 dark:border-ink-700 bg-transparent" value={c.color} onChange={(e) => setC({ ...c, color: e.target.value })} /></label>
         </div>
-        <Field label="Écarts types (un par ligne)" hint="Proposés en un clic lors de la saisie d'un écart."><textarea className="input min-h-[150px]" value={tpl} onChange={(e) => setTpl(e.target.value)} /></Field>
+        <Field label="Liste des écarts types (un par ligne)" hint="La liste se complète toute seule avec les écarts écrits à la main par les agents. Pour en retirer un, effacez sa ligne : l'historique ne change pas."><textarea className="input min-h-[220px]" value={tpl} onChange={(e) => setTpl(e.target.value)} data-testid="cat-types" /></Field>
         <Field label="Ordre d'affichage"><input type="number" className="input" value={c.order} onChange={(e) => setC({ ...c, order: Number(e.target.value) || 0 })} /></Field>
         <label className="flex items-center gap-3"><input type="checkbox" className="w-6 h-6 accent-brand-600" checked={c.active} onChange={(e) => setC({ ...c, active: e.target.checked })} /><span className="font-semibold">Catégorie active</span></label>
         {c.key && <p className="text-xs text-slate-500">Catégorie standard : comptabilisée dans sa colonne dédiée des classements et du rapport Excel{['5s', 'nc', 'dechets', 'securite'].includes(c.key) ? '' : ' (colonne « Autres »)'}.</p>}
