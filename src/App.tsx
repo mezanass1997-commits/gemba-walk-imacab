@@ -4,12 +4,15 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
 import { UIProvider, useToast } from './components/ui';
 import Layout from './components/Layout';
-import HebdoLayout from './components/HebdoLayout';
+import SectionLayout from './components/SectionLayout';
+import Home from './pages/Home';
 import Dashboard from './pages/Dashboard';
 import Tour from './pages/Tour';
 import Historique from './pages/Historique';
 import Constats from './pages/Constats';
 import ConstatDetail from './pages/ConstatDetail';
+import ConstatIndicateurs from './pages/ConstatIndicateurs';
+import ConstatRapport from './pages/ConstatRapport';
 import Machines from './pages/Machines';
 import MachineDetail from './pages/MachineDetail';
 import ExportPage from './pages/Export';
@@ -42,6 +45,9 @@ function SyncErrors() {
   return null;
 }
 
+/** Ancienne adresse → nouvelle, avec ses paramètres */
+function Moved({ to }: { to: string }) { return <Navigate to={to + useLocation().search} replace />; }
+
 let authStarted = false;
 
 export default function App() {
@@ -62,20 +68,32 @@ export default function App() {
         <Routes>
           <Route path="/configuration" element={admin ? <Setup /> : <Navigate to="/" replace />} />
           <Route element={<Layout />}>
-            <Route index element={<Dashboard />} />
-            <Route path="tour" element={<Tour />} />
-            <Route path="historique" element={<Historique />} />
-            <Route path="hebdo" element={<HebdoLayout />}>
+            <Route index element={<Home />} />
+            {/* « key » : passer d'un espace à l'autre repart de zéro (date, semaine, filtres) */}
+            <Route path="tour" element={<SectionLayout key="jour" id="jour" />}>
+              <Route index element={<Tour />} />
+              <Route path="indicateurs" element={<Dashboard />} />
+              <Route path="historique" element={<Historique />} />
+              <Route path="rapport" element={<ExportPage />} />
+            </Route>
+            <Route path="hebdo" element={<SectionLayout key="hebdo" id="hebdo" />}>
               <Route index element={<Tour kind="hebdo" />} />
               <Route path="indicateurs" element={<Dashboard kind="hebdo" />} />
               <Route path="historique" element={<Historique kind="hebdo" />} />
               <Route path="rapport" element={<ExportPage kind="hebdo" />} />
             </Route>
-            <Route path="constats" element={<Constats />} />
+            <Route path="constats" element={<SectionLayout key="constats" id="constats" />}>
+              <Route index element={<Constats key="saisie" />} />
+              <Route path="indicateurs" element={<ConstatIndicateurs />} />
+              <Route path="historique" element={<Constats key="historique" historique />} />
+              <Route path="rapport" element={<ConstatRapport />} />
+            </Route>
             <Route path="constats/:id" element={<ConstatDetail />} />
+            {/* anciennes adresses */}
+            <Route path="historique" element={<Moved to="/tour/historique" />} />
+            <Route path="export" element={<Moved to="/tour/rapport" />} />
             <Route path="machines" element={<Machines />} />
             <Route path="machines/:id" element={<MachineDetail />} />
-            <Route path="export" element={<ExportPage />} />
             <Route path="parametres" element={<Parametres />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

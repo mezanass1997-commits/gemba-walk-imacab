@@ -2,29 +2,21 @@ import type { Deviation } from '../types';
 import { computeStats, describeRange, reportFile, reportTitle, resolveRange, type Filters } from './stats';
 import { enteredOn, weekKey, weekShort, type TourKind } from './hebdo';
 import { SEVERITIES, isCritical, statusLabel } from './defaults';
-import { frDate, nowTime, today } from './utils';
-import { machineIndicatorRows, paretoItems, type ParetoKind } from './indicators';
-import { pareto } from './pareto';
+import { frDate, today } from './utils';
+import { machineIndicatorRows, paretoItems } from './indicators';
+import { COL, createDeck, cut, FONT, hex, pct, W } from './deck';
 import { participantsText } from './participants';
 import type { ExportInput, Thumb } from './excel';
 
 /** Rapport PowerPoint (.pptx) généré sur l'appareil, à partir des mêmes filtres que le rapport Excel */
 
-const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
-const COL = { navy: '2E2A86', blue: '1D64C9', light: 'EEF6FF', ink: '0F172A', grey: '64748B', line: 'CBD5E1', red: 'DC2626', green: '16A34A', amber: 'F59E0B', white: 'FFFFFF', bg: 'F8FAFC' };
 const STATUS_COLOR: Record<string, string> = { ouvert: COL.amber, en_cours: COL.amber, resolu: COL.green };
-const FONT = 'Calibri';
-const W = 13.333; // LAYOUT_WIDE : 13,33 × 7,5 pouces
 const MAX_TABLE_ROWS = 66, ROWS_PER_SLIDE = 11, MAX_PAIRS = 40, MAX_OPEN_PHOTOS = 24;
 
 export interface PptOptions { photos?: Map<string, Thumb>; logo?: Thumb | null; /** Suivi journalier (défaut) ou Gemba Walk de la semaine */ kind?: TourKind; }
 
-const hex = (c: string) => c.replace('#', '').toUpperCase();
 const sevColor = (s: string) => hex(SEVERITIES.find((x) => x.id === s)?.color ?? '#64748b');
-const pct = (v: number, d = 0) => `${v.toFixed(d).replace('.', ',')}\u00a0%`;
-const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
 const machineLabel = (d: Deviation) => (d.machineCode ? `${d.machineCode} – ${d.machineName}` : d.machineName);
-const imgData = (dataUrl: string) => dataUrl.replace(/^data:/, '');
 
 /** Écarts soldés avec photo « état après » (diapositives Avant / Après) */
 const pairsOf = (devs: Deviation[]) => devs
@@ -44,7 +36,6 @@ export function pptPhotoIds(devs: Deviation[]): string[] {
 }
 
 export async function buildPresentation(input: ExportInput, filters: Filters, scopeLabel: string, opts: PptOptions = {}): Promise<{ blob: Blob; filename: string }> {
-  const PptxGenJS = (await import('pptxgenjs')).default;
   const todayStr = today();
   const stats = computeStats(input, filters, todayStr);
   const devs = stats.devs;
@@ -52,98 +43,34 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
   const report = reportTitle(filters, todayStr, opts.kind);
   const byWeek = hebdo && filters.period === 'weekpick';
   const period = describeRange(filters, todayStr);
-  const generated = `Généré le ${frDate(todayStr)} à ${nowTime()}`;
   /** Période + périmètre, sans répéter « Toutes les données » */
   const scopeInfo = period === scopeLabel || !scopeLabel ? period : `${period}  ·  ${scopeLabel}`;
   const photos = opts.photos ?? new Map<string, Thumb>();
-  const logo = opts.logo ?? null;
 
-  const pptx = new PptxGenJS();
-  pptx.layout = 'LAYOUT_WIDE';
-  pptx.author = 'IMACAB Gemba Walk';
-  pptx.company = 'IMACAB';
-  pptx.title = hebdo ? report : `${report} – ${period}`;
-  pptx.theme = { headFontFace: FONT, bodyFontFace: FONT };
-
-  // Gabarit des diapositives de contenu : bandeau, logo, pied de page, numéro
-  const masterObjects: any[] = [
-    { rect: { x: 0, y: 0, w: W, h: 0.09, fill: { color: COL.blue } } },
-    { rect: { x: 0, y: 7.08, w: W, h: 0.42, fill: { color: COL.bg } } },
-    { text: { text: `IMACAB ${hebdo ? 'Gemba Walk' : 'Suivi journalier'}  ·  ${scopeInfo}`, options: { x: 0.6, y: 7.1, w: 9, h: 0.38, fontFace: FONT, fontSize: 10, color: COL.grey } } }
-  ];
-  if (logo) {
-    const h = 0.55, w = Math.min(1.9, (logo.w / logo.h) * h);
-    masterObjects.push({ image: { x: W - 0.6 - w, y: 0.3, w, h, data: imgData(logo.dataUrl) } });
-  }
-  pptx.defineSlideMaster({ title: 'GW', background: { color: COL.white }, objects: masterObjects, slideNumber: { x: W - 1.1, y: 7.12, w: 0.6, h: 0.32, fontFace: FONT, fontSize: 10, color: COL.grey, align: 'right' } });
-
-  const header = (s: any, title: string, sub?: string) => {
-    s.addText(title, { x: 0.6, y: 0.3, w: 10, h: 0.6, fontFace: FONT, fontSize: 26, bold: true, color: COL.navy, margin: 0 });
-    if (sub) s.addText(sub, { x: 0.6, y: 0.88, w: 10.2, h: 0.38, fontFace: FONT, fontSize: 13, color: COL.grey, margin: 0 });
-  };
-  const empty = (s: any, msg: string) => s.addText(msg, { x: 0.6, y: 3.2, w: W - 1.2, h: 1, align: 'center', fontFace: FONT, fontSize: 18, color: COL.grey });
-  /** Image « contenue » dans un cadre, proportions conservées */
-  const framedImage = (s: any, th: Thumb | undefined, x: number, y: number, w: number, h: number, missing = 'Pas de photo') => {
-    s.addShape('rect', { x, y, w, h, fill: { color: COL.bg }, line: { color: COL.line, width: 0.75 } });
-    if (!th) { s.addText(missing, { x, y, w, h, align: 'center', valign: 'middle', fontFace: FONT, fontSize: 13, color: COL.grey }); return; }
-    const pad = 0.06, k = Math.min((w - 2 * pad) / th.w, (h - 2 * pad) / th.h);
-    const iw = th.w * k, ih = th.h * k;
-    s.addImage({ data: imgData(th.dataUrl), x: x + (w - iw) / 2, y: y + (h - ih) / 2, w: iw, h: ih });
-  };
-  const pill = (s: any, text: string, x: number, y: number, w: number, color: string, h = 0.34, fontSize = 12) =>
-    s.addText(text, { x, y, w, h, shape: 'roundRect', rectRadius: 0.08, fill: { color }, color: COL.white, bold: true, fontFace: FONT, fontSize, align: 'center', valign: 'middle', margin: 0 });
-
-  /* ===== 1. Couverture ===== */
-  {
-    const s = pptx.addSlide();
-    s.background = { color: COL.navy };
-    s.addShape('rect', { x: 0, y: 0, w: 0.25, h: 7.5, fill: { color: COL.blue } });
-    if (logo) {
-      const h = 1.0, w = Math.min(3.4, (logo.w / logo.h) * h);
-      s.addShape('roundRect', { x: 0.9, y: 0.8, w: w + 0.5, h: h + 0.4, rectRadius: 0.12, fill: { color: COL.white }, line: { color: COL.white } });
-      s.addImage({ data: imgData(logo.dataUrl), x: 1.15, y: 1.0, w, h });
-    }
-    s.addText(report, { x: 0.9, y: 2.75, w: 11.5, h: 1.0, fontFace: FONT, fontSize: report.length > 34 ? 32 : 46, bold: true, color: COL.white, margin: 0 });
-    const range = resolveRange(filters, todayStr);
-    s.addText(byWeek ? `Du ${frDate(range.from)} au ${frDate(range.to)}` : period, { x: 0.9, y: 3.75, w: 11.5, h: 0.7, fontFace: FONT, fontSize: 28, color: 'C7D2FE', margin: 0 });
-    s.addText('Écarts constatés sur les machines, actions et résultats', { x: 0.9, y: 4.55, w: 11.5, h: 0.5, fontFace: FONT, fontSize: 16, color: 'E0E7FF', margin: 0 });
-    const who = participantsText(stats.insps);
-    if (who) s.addText([{ text: 'Participants : ', options: { bold: true, color: COL.white } }, { text: who, options: { color: 'E0E7FF' } }],
-      { x: 0.9, y: 5.2, w: 11.5, h: 1.2, fontFace: FONT, fontSize: 15, valign: 'top', margin: 0 });
-    s.addText(generated, { x: 0.9, y: 6.6, w: 8, h: 0.4, fontFace: FONT, fontSize: 12, color: 'A5B4FC', margin: 0 });
-  }
+  const range = resolveRange(filters, todayStr);
+  const { pptx, header, empty, framedImage, pill, paretoSlide, tiles, donut, keyPoints, write } = await createDeck({
+    title: hebdo ? report : `${report} – ${period}`, cover: report, period: byWeek ? `Du ${frDate(range.from)} au ${frDate(range.to)}` : period,
+    subtitle: 'Écarts constatés sur les machines, actions et résultats', participants: participantsText(stats.insps),
+    footer: `IMACAB ${hebdo ? 'Gemba Walk' : 'Suivi journalier'}  ·  ${scopeInfo}`, logo: opts.logo
+  });
 
   /* ===== 2. Synthèse ===== */
   const resolved = stats.byStatus.find((x) => x.id === 'resolu')?.count ?? 0;
   {
     const s = pptx.addSlide({ masterName: 'GW' });
     header(s, byWeek ? 'Synthèse de la semaine' : 'Synthèse de la période', `${period}  ·  ${stats.inspectedMachines} machine(s) inspectée(s) sur ${stats.totalMachines}`);
-    const tiles: [string, string, string][] = [
+    tiles(s, [
       ['Écarts relevés', String(stats.totalDeviations), COL.navy],
       ['Non soldés', String(stats.openDeviations), COL.red],
       ['Soldés', String(resolved), COL.green],
       ['Critiques (≥ 75 %)', String(stats.criticalDeviations), COL.amber],
       ['Inspections', String(stats.inspectionsCount), COL.blue],
       ['Réalisation', pct(stats.completion), COL.blue]
-    ];
-    const tw = 1.9, gap = 0.146;
-    tiles.forEach(([label, value, color], i) => {
-      const x = 0.6 + i * (tw + gap);
-      s.addShape('roundRect', { x, y: 1.4, w: tw, h: 1.2, rectRadius: 0.08, fill: { color: COL.bg }, line: { color: COL.line, width: 0.75 } });
-      s.addShape('rect', { x, y: 1.4, w: 0.07, h: 1.2, fill: { color }, line: { color } });
-      s.addText(value, { x: x + 0.1, y: 1.47, w: tw - 0.15, h: 0.65, fontFace: FONT, fontSize: 30, bold: true, color, align: 'center', margin: 0 });
-      s.addText(label, { x: x + 0.1, y: 2.1, w: tw - 0.15, h: 0.4, fontFace: FONT, fontSize: 11.5, color: COL.grey, align: 'center', margin: 0 });
-    });
+    ]);
 
     const cats = stats.byCategory.filter((c) => c.count > 0);
-    if (cats.length) {
-      s.addChart(pptx.ChartType.doughnut, [{ name: 'Écarts', labels: cats.map((c) => c.name), values: cats.map((c) => c.count) }], {
-        x: 0.6, y: 2.85, w: 6.3, h: 4.1, holeSize: 55, chartColors: cats.map((c) => hex(c.color)),
-        showTitle: true, title: 'Répartition des écarts par catégorie', titleFontSize: 14, titleColor: COL.ink, titleFontFace: FONT,
-        showLegend: true, legendPos: 'r', legendFontSize: 11, legendFontFace: FONT,
-        showPercent: true, showValue: false, dataLabelColor: COL.white, dataLabelFontSize: 10
-      } as any);
-    } else empty(s, 'Aucun écart enregistré sur cette période');
+    if (cats.length) donut(s, 'Répartition des écarts par catégorie', cats);
+    else empty(s, 'Aucun écart enregistré sur cette période');
 
     // Points clés calculés automatiquement
     const pts: string[] = [];
@@ -155,11 +82,7 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
     if (stats.openDeviations) pts.push(`${stats.openDeviations} écart(s) restent à solder, dont ${devs.filter((d) => d.status !== 'resolu' && isCritical(d.severity)).length} critique(s).`);
     const withAfter = devs.filter((d) => d.status === 'resolu' && d.afterPhotoId).length;
     if (withAfter) pts.push(`${withAfter} action(s) soldée(s) documentée(s) par une photo avant / après.`);
-    s.addShape('roundRect', { x: 7.15, y: 2.85, w: 5.58, h: 4.05, rectRadius: 0.08, fill: { color: COL.light }, line: { color: 'BFDBFE', width: 0.75 } });
-    s.addText('Points clés', { x: 7.4, y: 2.98, w: 5.1, h: 0.45, fontFace: FONT, fontSize: 16, bold: true, color: COL.navy, margin: 0 });
-    s.addText(pts.map((t) => ({ text: t, options: { bullet: { code: '25A0' }, paraSpaceAfter: 6 } })), {
-      x: 7.4, y: 3.45, w: 5.15, h: 3.35, fontFace: FONT, fontSize: 13.5, color: COL.ink, valign: 'top', margin: 0
-    });
+    keyPoints(s, pts);
   }
 
   /* ===== 3. Indicateurs par machine (tableau, toutes les machines du périmètre) ===== */
@@ -200,62 +123,10 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
   }
 
   /* ===== 4. Pareto des écarts : machines, catégories, types d'écart ===== */
-  const paretoSlide = (kind: ParetoKind, title: string, unit: string) => {
-    const items = paretoItems(stats, kind);
-    const fullOf = new Map(items.map((i) => [i.key, i.full]));
-    const pa = pareto(items, 10);
-    if (!pa.total) return;
-    const sl = pptx.addSlide({ masterName: 'GW' });
-    header(sl, title, `${pa.total} écart(s) · règle des 80/20 : en rouge, ${unit} qui font l'essentiel des écarts`);
-    const vital = new Set(pa.vitalFew.map((r) => r.key));
-    const labels = pa.rows.map((r) => cut(r.label, 16));
-    sl.addChart([
-      { type: pptx.ChartType.bar, data: [
-        { name: 'À traiter en priorité', labels, values: pa.rows.map((r) => (vital.has(r.key) ? r.count : 0)) },
-        { name: 'Autres', labels, values: pa.rows.map((r) => (vital.has(r.key) ? 0 : r.count)) }
-      ], options: { barGrouping: 'stacked', chartColors: [COL.red, '2B7DE9'], barGapWidthPct: 45 } },
-      { type: pptx.ChartType.line, data: [{ name: 'Cumul (%)', labels, values: pa.rows.map((r) => Math.round(r.cum * 10) / 10) }],
-        options: { chartColors: [COL.amber], lineSize: 3, lineDataSymbol: 'circle', lineDataSymbolSize: 8, secondaryValAxis: true, secondaryCatAxis: true } },
-      { type: pptx.ChartType.line, data: [{ name: 'Seuil 80 %', labels, values: pa.rows.map(() => 80) }],
-        options: { chartColors: [COL.grey], lineSize: 1.5, lineDash: 'dash', lineDataSymbol: 'none', secondaryValAxis: true, secondaryCatAxis: true } }
-    ] as any, {
-      x: 0.5, y: 1.4, w: 7.9, h: 5.55, fontFace: FONT,
-      valAxes: [
-        { showValAxisTitle: true, valAxisTitle: "Nombre d'écarts", valAxisTitleFontSize: 11, valAxisMinVal: 0, valAxisLabelFontSize: 11, valAxisLabelFormatCode: '0',
-          ...(pa.rows[0].count <= 10 ? { valAxisMajorUnit: 1, valAxisMaxVal: pa.rows[0].count + 1 } : {}), valGridLine: { color: 'E2E8F0', size: 0.5 } },
-        { showValAxisTitle: true, valAxisTitle: 'Cumul (%)', valAxisTitleFontSize: 11, valAxisMinVal: 0, valAxisMaxVal: 100, valAxisMajorUnit: 20, valAxisLabelFontSize: 11, valGridLine: { style: 'none' } }
-      ],
-      catAxes: [{ catAxisLabelFontSize: 10, catAxisLabelRotate: labels.length > 5 ? -40 : 0 }, { catAxisHidden: true }],
-      showLegend: true, legendPos: 'b', legendFontSize: 11, legendFontFace: FONT
-    } as any);
-    // À droite : priorités et classement
-    const px = 8.65, pw = W - 0.6 - px;
-    sl.addShape('roundRect', { x: px, y: 1.4, w: pw, h: 1.35, rectRadius: 0.06, fill: { color: 'FEF2F2' }, line: { color: 'FECACA', width: 0.75 } });
-    sl.addText([
-      { text: 'À traiter en priorité', options: { bold: true, color: COL.red, breakLine: true } },
-      { text: `${pa.vitalFew.length} ${unit} = ${pct(pa.vitalFew[pa.vitalFew.length - 1]?.cum ?? 0)} des écarts`, options: { color: COL.ink, breakLine: true } },
-      { text: cut(pa.vitalFew.map((r) => fullOf.get(r.key) ?? r.label).join(', '), 110), options: { color: COL.grey, fontSize: 11 } }
-    ], { x: px + 0.15, y: 1.45, w: pw - 0.3, h: 1.25, fontFace: FONT, fontSize: 13, valign: 'middle', margin: 0 });
-    const rows: any[] = [[
-      { text: '#', options: { bold: true, color: COL.white, fill: { color: COL.navy }, align: 'center' } },
-      { text: kind === 'machines' ? 'Machine' : kind === 'categories' ? 'Catégorie' : "Type d'écart", options: { bold: true, color: COL.white, fill: { color: COL.navy } } },
-      { text: 'Nb', options: { bold: true, color: COL.white, fill: { color: COL.navy }, align: 'center' } },
-      { text: 'Cumul', options: { bold: true, color: COL.white, fill: { color: COL.navy }, align: 'center' } }
-    ]];
-    pa.rows.forEach((r, i) => {
-      const v = vital.has(r.key);
-      rows.push([
-        { text: String(i + 1), options: { align: 'center', bold: true, color: v ? COL.white : COL.grey, fill: { color: v ? COL.red : COL.bg } } },
-        { text: cut(fullOf.get(r.key) ?? r.label, 30), options: { bold: v } },
-        { text: String(r.count), options: { align: 'center', bold: true } },
-        { text: pct(r.cum), options: { align: 'center', color: 'B45309' } }
-      ]);
-    });
-    sl.addTable(rows, { x: px, y: 2.9, w: pw, colW: [0.4, pw - 0.4 - 0.55 - 0.8, 0.55, 0.8], fontFace: FONT, fontSize: 10.5, color: COL.ink, rowH: 0.34, valign: 'middle', margin: [1, 4, 1, 4], border: { type: 'solid', pt: 0.5, color: COL.line } } as any);
-  };
-  paretoSlide('machines', 'Pareto des écarts par machine', 'machine(s)');
-  paretoSlide('categories', 'Pareto des écarts par catégorie', 'catégorie(s)');
-  paretoSlide('types', "Pareto des écarts par type d'écart", "type(s) d'écart");
+  const ecarts = { of: 'des écarts', noun: ' écart(s)', axis: "Nombre d'écarts" };
+  paretoSlide({ ...ecarts, items: paretoItems(stats, 'machines'), title: 'Pareto des écarts par machine', unit: 'machine(s)', column: 'Machine' });
+  paretoSlide({ ...ecarts, items: paretoItems(stats, 'categories'), title: 'Pareto des écarts par catégorie', unit: 'catégorie(s)', column: 'Catégorie' });
+  paretoSlide({ ...ecarts, items: paretoItems(stats, 'types'), title: "Pareto des écarts par type d'écart", unit: "type(s) d'écart", column: "Type d'écart" });
 
   /* ===== 5. Écarts à solder (tableau) ===== */
   const open = devs.filter((d) => d.status !== 'resolu')
@@ -334,7 +205,5 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
     });
   }
 
-  const out = (await pptx.write({ outputType: 'blob' })) as Blob;
-  const blob = new Blob([out], { type: PPTX_MIME });
-  return { blob, filename: `${reportFile(filters, todayStr, opts.kind)}.pptx` };
+  return { blob: await write(), filename: `${reportFile(filters, todayStr, opts.kind)}.pptx` };
 }

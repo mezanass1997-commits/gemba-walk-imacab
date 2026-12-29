@@ -6,15 +6,15 @@ import { isCritical } from './defaults';
 import { statusLabel, SEVERITIES } from './defaults';
 import { nowTime, today } from './utils';
 
-const C = { dark: 'FF2E2A86', blue: 'FF1D64C9', light: 'FFEEF6FF', zebra: 'FFF8FAFC', border: 'FFCBD5E1', white: 'FFFFFFFF', amber: 'FFF59E0B' };
+export const C = { dark: 'FF2E2A86', blue: 'FF1D64C9', light: 'FFEEF6FF', zebra: 'FFF8FAFC', border: 'FFCBD5E1', white: 'FFFFFFFF', amber: 'FFF59E0B' };
 const thin = { style: 'thin' as const, color: { argb: C.border } };
-const BORDER = { top: thin, left: thin, bottom: thin, right: thin };
+export const BORDER = { top: thin, left: thin, bottom: thin, right: thin };
 
-type Col = { header: string; key: string; width: number; fmt?: string; align?: 'left' | 'center' | 'right' };
+export type Col = { header: string; key: string; width: number; fmt?: string; align?: 'left' | 'center' | 'right' };
 
 /** Date Excel sans décalage de fuseau */
-const xlDate = (s: string) => { if (!s) return null; const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
-const frac = (p: number) => Math.round(p * 10) / 1000; // 25.0 -> 0.25
+export const xlDate = (s: string) => { if (!s) return null; const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+export const frac = (p: number) => Math.round(p * 10) / 1000; // 25.0 -> 0.25
 
 function styleHeader(row: ExcelJSType.Row) {
   row.height = 22;
@@ -26,7 +26,7 @@ function styleHeader(row: ExcelJSType.Row) {
   });
 }
 
-function writeTable(ws: ExcelJSType.Worksheet, cols: Col[], rows: Record<string, unknown>[], startRow = 1, startCol = 1, autoFilter = true) {
+export function writeTable(ws: ExcelJSType.Worksheet, cols: Col[], rows: Record<string, unknown>[], startRow = 1, startCol = 1, autoFilter = true) {
   const header = ws.getRow(startRow);
   cols.forEach((c, i) => {
     header.getCell(startCol + i).value = c.header;
@@ -51,9 +51,9 @@ function writeTable(ws: ExcelJSType.Worksheet, cols: Col[], rows: Record<string,
   return startRow + rows.length + 1;
 }
 
-const colLetter = (n: number) => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+export const colLetter = (n: number) => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
 
-function dataBar(ws: ExcelJSType.Worksheet, col: number, from: number, to: number, color: string, priority: number) {
+export function dataBar(ws: ExcelJSType.Worksheet, col: number, from: number, to: number, color: string, priority: number) {
   if (to < from) return;
   ws.addConditionalFormatting({
     ref: `${colLetter(col)}${from}:${colLetter(col)}${to}`,
@@ -64,20 +64,21 @@ function dataBar(ws: ExcelJSType.Worksheet, col: number, from: number, to: numbe
 /* ---------- Graphiques (images PNG dessinées sur canvas, insérées dans la feuille) ---------- */
 function canvasAvailable() { return typeof document !== 'undefined' && !!document.createElement('canvas').getContext; }
 
-function donutPNG(stats: Stats): string | null {
-  if (!canvasAvailable() || stats.totalDeviations === 0) return null;
+export function donutPNG(title: string, rows: { name: string; count: number; pct: number; color: string }[], total: number, unit: string): string | null {
+  const sum = rows.reduce((a, x) => a + x.count, 0);
+  if (!canvasAvailable() || !sum) return null;
   const W = 720, H = 400, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#0f172a'; g.font = 'bold 22px sans-serif'; g.fillText('Répartition des écarts par catégorie', 20, 34);
-  const cats = stats.byCategory.filter((x) => x.count > 0);
+  g.fillStyle = '#0f172a'; g.font = 'bold 22px sans-serif'; g.fillText(title, 20, 34);
+  const cats = rows.filter((x) => x.count > 0);
   let a = -Math.PI / 2; const cx = 190, cy = 220, R = 140, r = 80;
   for (const k of cats) {
-    const s = (k.count / stats.totalDeviations) * Math.PI * 2;
+    const s = (k.count / sum) * Math.PI * 2;
     g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R, a, a + s); g.closePath(); g.fillStyle = k.color; g.fill(); a += s;
   }
   g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
-  g.fillStyle = '#0f172a'; g.textAlign = 'center'; g.font = 'bold 34px sans-serif'; g.fillText(String(stats.totalDeviations), cx, cy + 8);
-  g.font = '15px sans-serif'; g.fillText('écarts', cx, cy + 30); g.textAlign = 'left';
+  g.fillStyle = '#0f172a'; g.textAlign = 'center'; g.font = 'bold 34px sans-serif'; g.fillText(String(total), cx, cy + 8);
+  g.font = '15px sans-serif'; g.fillText(unit, cx, cy + 30); g.textAlign = 'left';
   cats.forEach((k, i) => {
     const y = 80 + i * 32; g.fillStyle = k.color; g.fillRect(370, y - 14, 18, 18);
     g.fillStyle = '#0f172a'; g.font = '16px sans-serif';
@@ -86,7 +87,7 @@ function donutPNG(stats: Stats): string | null {
   return c.toDataURL('image/png');
 }
 
-function barsPNG(title: string, items: { label: string; value: number }[], color: string): string | null {
+export function barsPNG(title: string, items: { label: string; value: number; text?: string }[], color: string): string | null {
   if (!canvasAvailable() || !items.length || items.every((i) => i.value === 0)) return null;
   const W = 720, rowH = 32, H = 70 + items.length * rowH, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
@@ -99,7 +100,7 @@ function barsPNG(title: string, items: { label: string; value: number }[], color
     g.fillText(label, 20, y + 18);
     const w = ((W - 300) * it.value) / max;
     g.fillStyle = color; g.fillRect(230, y + 4, Math.max(w, 2), 20);
-    g.fillStyle = '#0f172a'; g.font = 'bold 15px sans-serif'; g.fillText(String(it.value), 238 + w, y + 19);
+    g.fillStyle = '#0f172a'; g.font = 'bold 15px sans-serif'; g.fillText(it.text ?? String(it.value), 238 + w, y + 19);
   });
   return c.toDataURL('image/png');
 }
@@ -131,6 +132,40 @@ export async function loadLogo(): Promise<Thumb | null> {
   } catch { return null; }
 }
 
+/** En-tête de la première feuille : logo IMACAB, titre et période */
+export function sheetHead(wb: ExcelJSType.Workbook, ws: ExcelJSType.Worksheet, title: string, sub: string, logo?: Thumb | null) {
+  // En-tête : logo IMACAB + titre
+  ws.mergeCells('B1:I1');
+  const t = ws.getCell('B1'); t.value = title;
+  t.font = { bold: true, size: 18, color: { argb: C.dark } };
+  t.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }; ws.getRow(1).height = 48;
+  for (let c = 1; c <= 9; c++) ws.getRow(1).getCell(c).border = { bottom: { style: 'thick', color: { argb: 'FFD7141A' } } };
+  if (logo) {
+    const lh = 52, lw = Math.round((logo.w / logo.h) * lh);
+    ws.addImage(wb.addImage({ base64: logo.dataUrl, extension: 'png' }), { tl: { col: 0.08, row: 0.08 }, ext: { width: lw, height: lh } });
+  } else ws.getCell('A1').value = 'IMACAB';
+  ws.mergeCells('A2:I2');
+  const st = ws.getCell('A2'); st.value = `${sub}   •   Généré le ${today().split('-').reverse().join('/')} à ${nowTime()}`;
+  st.font = { italic: true, color: { argb: 'FF475569' } };
+}
+/** Pose une vignette au centre d'une cellule (elle suit sa ligne lors du filtrage), proportions conservées */
+export function placeThumb(wb: ExcelJSType.Workbook, ws: ExcelJSType.Worksheet, th: Thumb, row: number, col: number) {
+  // colonne de 24 caractères ≈ 173 px ; ligne de 120 px ; 1 px = 9525 EMU
+  const CELL_W = 173, CELL_H = 120, PAD = 6, EMU = 9525;
+  ws.getRow(row + 1).height = CELL_H * 0.75;
+  const k = Math.min((CELL_W - PAD * 2) / th.w, (CELL_H - PAD * 2) / th.h), w = th.w * k, h = th.h * k, x = (CELL_W - w) / 2, y = (CELL_H - h) / 2;
+  ws.addImage(wb.addImage({ base64: th.dataUrl, extension: 'jpeg' }), {
+    tl: { nativeCol: col, nativeColOff: Math.round(x * EMU), nativeRow: row, nativeRowOff: Math.round(y * EMU) },
+    br: { nativeCol: col, nativeColOff: Math.round((x + w) * EMU), nativeRow: row, nativeRowOff: Math.round((y + h) * EMU) },
+    editAs: 'twoCell'
+  } as any);
+}
+/** Impression : paysage, ajustée à la largeur d'une page */
+export function finishWorkbook(wb: ExcelJSType.Workbook) {
+  wb.worksheets.forEach((w) => { w.pageSetup = { ...w.pageSetup, orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 } }; });
+}
+export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
 export async function buildWorkbook(input: ExportInput, filters: Filters, scopeLabel: string, opts: ExportOptions = {}): Promise<{ blob: Blob; filename: string; stats: Stats }> {
   const ExcelJS = (await import('exceljs')).default;
   const todayStr = today();
@@ -149,19 +184,7 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   /* ===== 1. DASHBOARD ===== */
   const ws = wb.addWorksheet('DASHBOARD', { views: [{ showGridLines: false }], properties: { tabColor: { argb: C.blue } } });
   ws.columns = [{ width: 40 }, { width: 16 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 3 }];
-  // En-tête : logo IMACAB + titre
-  ws.mergeCells('B1:I1');
-  const t = ws.getCell('B1'); t.value = reportTitle(filters, todayStr, opts.kind).toUpperCase();
-  t.font = { bold: true, size: 18, color: { argb: C.dark } };
-  t.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }; ws.getRow(1).height = 48;
-  for (let c = 1; c <= 9; c++) ws.getRow(1).getCell(c).border = { bottom: { style: 'thick', color: { argb: 'FFD7141A' } } };
-  if (opts.logo) {
-    const lh = 52, lw = Math.round((opts.logo.w / opts.logo.h) * lh);
-    ws.addImage(wb.addImage({ base64: opts.logo.dataUrl, extension: 'png' }), { tl: { col: 0.08, row: 0.08 }, ext: { width: lw, height: lh } });
-  } else ws.getCell('A1').value = 'IMACAB';
-  ws.mergeCells('A2:I2');
-  const st = ws.getCell('A2'); st.value = `Période : ${describeRange(filters, todayStr)}${scopeLabel ? `   •   Périmètre : ${scopeLabel}` : ''}   •   Généré le ${todayStr.split('-').reverse().join('/')} à ${nowTime()}`;
-  st.font = { italic: true, color: { argb: 'FF475569' } };
+  sheetHead(wb, ws, reportTitle(filters, todayStr, opts.kind).toUpperCase(), `Période : ${describeRange(filters, todayStr)}${scopeLabel ? `   •   Périmètre : ${scopeLabel}` : ''}`, opts.logo);
 
   let r = 4;
   const section = (title: string) => {
@@ -195,7 +218,7 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   ws.mergeCells(`B${r}:D${r}`); ws.getCell(`B${r}`).value = top ? `${top.name} (${top.total} écarts)` : '—'; ws.getCell(`B${r}`).border = BORDER;
   r += 2;
 
-  const imgDonut = donutPNG(stats);
+  const imgDonut = donutPNG('Répartition des écarts par catégorie', stats.byCategory, stats.totalDeviations, 'écarts');
   const imgBars = barsPNG('Machines – nombre d\'écarts', stats.byMachine.filter((m) => m.total > 0).slice(0, 10).map((m) => ({ label: m.name, value: m.total })), '#1d64c9');
   if (imgDonut) ws.addImage(wb.addImage({ base64: imgDonut, extension: 'png' }), { tl: { col: 3.15, row: 3.4 }, ext: { width: 450, height: 250 } });
 
@@ -258,25 +281,7 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
     img: d.photoId ? (opts.photos?.get(d.photoId) ? '' : 'Photo non disponible') : '—',
     imgAfter: d.afterPhotoId ? (opts.photos?.get(d.afterPhotoId) ? '' : 'Photo non disponible') : '—'
   })));
-  // Vignettes des photos (avant et après) : ancrées à leur cellule (suivent les lignes lors du filtrage), proportions conservées
-  // Largeur de colonne 24 caractères ≈ 173 px ; hauteur de ligne 120 px ; 1 px = 9525 EMU
-  const CELL_W = 173, CELL_H = 120, PAD = 6, IMG_COL = eIdx('img'), AFTER_COL = eIdx('imgAfter'), EMU = 9525;
-  devs.forEach((d, i) => {
-    const row = i + 1; // index 0 = en-tête
-    ([[d.photoId, IMG_COL], [d.afterPhotoId, AFTER_COL]] as const).forEach(([pid, col]) => {
-      const th = pid ? opts.photos?.get(pid) : undefined;
-      if (!th) return;
-      we.getRow(row + 1).height = CELL_H * 0.75;
-      const k = Math.min((CELL_W - PAD * 2) / th.w, (CELL_H - PAD * 2) / th.h);
-      const w = th.w * k, h = th.h * k;
-      const x = (CELL_W - w) / 2, y = (CELL_H - h) / 2;
-      we.addImage(wb.addImage({ base64: th.dataUrl, extension: 'jpeg' }), {
-        tl: { nativeCol: col, nativeColOff: Math.round(x * EMU), nativeRow: row, nativeRowOff: Math.round(y * EMU) },
-        br: { nativeCol: col, nativeColOff: Math.round((x + w) * EMU), nativeRow: row, nativeRowOff: Math.round((y + h) * EMU) },
-        editAs: 'twoCell'
-      } as any);
-    });
-  });
+  devs.forEach((d, i) => ([[d.photoId, 'img'], [d.afterPhotoId, 'imgAfter']] as const).forEach(([pid, key]) => { const th = pid ? opts.photos?.get(pid) : undefined; if (th) placeThumb(wb, we, th, i + 1, eIdx(key)); }));
   if (devs.length) {
     const fill = (argb: string) => ({ fill: { type: 'pattern', pattern: 'solid', bgColor: { argb } } as any });
     // Sévérité : échelle de couleur vert (0 %) → jaune (50 %) → rouge (100 %)
@@ -383,10 +388,8 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
     { type: 'containsText', operator: 'containsText', text: 'Avec écarts', priority: 2, style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFEF3C7' } } } } as any
   ] });
 
-  // Impression : paysage, ajusté à la largeur d'une page
-  wb.worksheets.forEach((w) => { w.pageSetup = { ...w.pageSetup, orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 } }; });
-
+  finishWorkbook(wb);
   const buf = await wb.xlsx.writeBuffer();
-  const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const blob = new Blob([buf], { type: XLSX_MIME });
   return { blob, filename: `${reportFile(filters, todayStr, opts.kind)}.xlsx`, stats };
 }

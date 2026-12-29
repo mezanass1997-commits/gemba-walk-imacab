@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, FileText, Gavel, Loader2, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import { useData } from '../hooks';
 import { Empty, useConfirm, useToast } from '../components/ui';
@@ -17,6 +17,7 @@ import { cx, frDate } from '../lib/utils';
 export default function ConstatDetail() {
   const { id = '' } = useParams();
   const nav = useNavigate();
+  const back = (useLocation().state as { from?: string } | null)?.from ?? '/constats';   // liste d'où l'on vient
   const data = useData();
   const { profile } = useSession();
   const sync = useSyncState();
@@ -26,7 +27,7 @@ export default function ConstatDetail() {
   if (data.loading) return <div className="flex justify-center py-20"><Loader2 className="animate-spin" /></div>;
   const c = data.constats.find((x) => x.id === id);
   if (!c) return sync.loaded || !sync.running
-    ? <Empty icon={null} title="Constat introuvable" text="Il a été supprimé, ou il n’est pas dans vos zones." action={<button className="btn-primary" onClick={() => nav('/constats', { replace: true })}>Retour aux constats</button>} />
+    ? <Empty icon={null} title="Constat introuvable" text="Il a été supprimé, ou il n’est pas dans vos zones." action={<button className="btn-primary" onClick={() => nav(back, { replace: true })}>Retour aux constats</button>} />
     : <div className="flex justify-center py-20"><Loader2 className="animate-spin" /></div>;
   const edit = canEditConstat(c, profile), follow = canFollowConstat(c, profile), decide = canDecide(profile);
   const names = lastNames(data.constats);
@@ -51,7 +52,7 @@ export default function ConstatDetail() {
   }
   async function del() {
     if (!(await confirm({ title: 'Supprimer ce constat ?', message: <>Le constat <b>{c!.ref}</b>, ses actions et ses photos seront supprimés pour tout le monde.</>, confirmLabel: 'Supprimer', danger: true }))) return;
-    try { await deleteConstat(c!.id); toast('Constat supprimé', 'info'); nav('/constats', { replace: true }); } catch (e) { toast((e as Error).message, 'error'); }
+    try { await deleteConstat(c!.id); toast('Constat supprimé', 'info'); nav(back, { replace: true }); } catch (e) { toast((e as Error).message, 'error'); }
   }
   async function reopen() {
     if (!(await confirm({ title: 'Rouvrir le constat ?', message: 'Il repassera « En cours » et pourra de nouveau être modifié.', confirmLabel: 'Rouvrir' }))) return;
@@ -60,7 +61,7 @@ export default function ConstatDetail() {
 
   return (
     <div>
-      <button className="btn-ghost !px-2 -ml-2 mb-1 text-sm" onClick={() => nav('/constats')}><ArrowLeft size={18} />Constat anomalie</button>
+      <button className="btn-ghost !px-2 -ml-2 mb-1 text-sm" onClick={() => nav(back)}><ArrowLeft size={18} />{back.endsWith('historique') ? 'Historique des constats' : 'Constat anomalie'}</button>
       <RulesNotice />
       <section className="card p-4 mb-3">
         <div className="flex items-start justify-between gap-3">

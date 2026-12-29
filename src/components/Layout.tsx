@@ -1,24 +1,21 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { LayoutDashboard, ClipboardCheck, History, Factory, FileSpreadsheet, Settings, WifiOff, CloudUpload, FileWarning, CalendarRange, Menu, CloudAlert, Cloud, Loader2 } from 'lucide-react';
+import { LayoutDashboard, ClipboardCheck, Factory, Settings, WifiOff, CloudUpload, FileWarning, CalendarRange, CloudAlert, Cloud, Loader2 } from 'lucide-react';
 import { useOnline } from '../hooks';
 import { useSyncState } from '../lib/sync';
 import { useSession } from '../lib/session';
 import { cx } from '../lib/utils';
-import { Modal } from './ui';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 
 export const NAV = [
   { to: '/', label: 'Tableau de bord', short: 'Accueil', icon: LayoutDashboard, end: true },
   { to: '/tour', label: 'Suivi journalier', short: 'Suivi', icon: ClipboardCheck },
-  { to: '/hebdo', label: 'GEMBA WALK', short: 'Gemba', icon: CalendarRange },
+  { to: '/hebdo', label: 'GEMBA WALK', short: 'Gemba Walk', icon: CalendarRange },
   { to: '/constats', label: 'Constat anomalie', short: 'Constat', icon: FileWarning },
-  { to: '/historique', label: 'Historique', short: 'Historique', icon: History },
   { to: '/machines', label: 'Machines', short: 'Machines', icon: Factory },
-  { to: '/export', label: 'Export rapport', short: 'Export', icon: FileSpreadsheet },
   { to: '/parametres', label: 'Paramètres', short: 'Paramètres', icon: Settings }
 ];
-/** Téléphone : cinq pages dans la barre du bas, les autres dans « Plus » */
-const BAR = NAV.slice(0, 5), MORE = NAV.slice(5);
+/** Téléphone : cinq pages dans la barre du bas ; Paramètres est dans l'en-tête */
+const BAR = NAV.slice(0, 5);
 
 function Logo() {
   return (
@@ -49,9 +46,7 @@ function SyncBadge({ compact }: { compact?: boolean }) {
 export default function Layout() {
   const session = useSession();
   const loc = useLocation();
-  const [more, setMore] = useState(false);
-  useEffect(() => { window.scrollTo(0, 0); setMore(false); }, [loc.pathname]);
-  const inMore = MORE.some((n) => loc.pathname.startsWith(n.to));
+  useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
   const cell = 'flex flex-col items-center justify-center gap-0.5 h-16 text-[10px] min-[400px]:text-[11px] font-bold min-w-0';
   const tint = (on: boolean) => (on ? 'text-brand-600 dark:text-brand-400' : 'text-slate-500 dark:text-slate-400');
   return (
@@ -79,7 +74,6 @@ export default function Layout() {
         <Logo />
         <div className="flex items-center gap-1">
           <SyncBadge compact />
-          <NavLink to="/export" aria-label="Export rapport" className={({ isActive }) => cx('rounded-xl p-2.5', isActive ? 'bg-brand-600' : 'hover:bg-ink-800')}><FileSpreadsheet size={22} /></NavLink>
           <NavLink to="/parametres" aria-label="Paramètres" className={({ isActive }) => cx('rounded-xl p-2.5', isActive ? 'bg-brand-600' : 'hover:bg-ink-800')}><Settings size={22} /></NavLink>
         </div>
       </header>
@@ -90,7 +84,7 @@ export default function Layout() {
 
       {/* Barre de navigation mobile */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-ink-900/95 backdrop-blur border-t border-slate-200 dark:border-ink-800 safe-bottom">
-        <div className="grid grid-cols-6">
+        <div className="grid grid-cols-5">
           {BAR.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => cx(cell, tint(isActive))}>
               {({ isActive }) => (<>
@@ -99,18 +93,8 @@ export default function Layout() {
               </>)}
             </NavLink>
           ))}
-          <button type="button" className={cx(cell, tint(inMore))} onClick={() => setMore(true)} data-testid="nav-more">
-            <span className={cx('rounded-full px-3 py-1', inMore && 'bg-brand-50 dark:bg-brand-500/15')}><Menu size={22} /></span>Plus
-          </button>
         </div>
       </nav>
-      <Modal open={more} onClose={() => setMore(false)} title="Plus">
-        <div className="grid grid-cols-2 gap-2.5" data-testid="nav-more-list">
-          {MORE.map((n) => (
-            <NavLink key={n.to} to={n.to} onClick={() => setMore(false)} className={({ isActive }) => cx('card p-4 flex flex-col items-center gap-2 font-bold text-sm text-center', tint(isActive))}><n.icon size={28} />{n.label}</NavLink>
-          ))}
-        </div>
-      </Modal>
     </div>
   );
 }

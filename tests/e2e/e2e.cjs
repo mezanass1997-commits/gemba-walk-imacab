@@ -158,7 +158,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await closeModal();
 
   // --- Tableau de bord
-  await page.goto(URL + '#/');
+  await page.goto(URL + '#/tour/indicateurs');
   await page.waitForSelector('[data-testid=kpi-total]');
   ok('KPI total écarts = 3', (await page.getByTestId('kpi-total').textContent()) === '3');
   ok('KPI critiques = 1', (await page.getByTestId('kpi-critical').textContent()) === '1');
@@ -200,8 +200,20 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await shot('09c-dashboard-mois');
   await page.getByRole('button', { name: "Aujourd'hui" }).click();
 
+  // --- Tableau de bord : les trois suivis
+  await page.goto(URL + '#/'); await page.getByTestId('home-jour').waitFor();
+  ok('Accueil : Suivi journalier, GEMBA WALK et Constat anomalie', await vis(page.getByTestId('home-hebdo')) && await vis(page.getByTestId('home-constats')));
+  { const v = (id) => page.getByTestId(id).textContent(); const got = [await v('home-jour-releves'), await v('home-jour-soldes'), (await v('home-jour-realisation')).replace(/\s/g, ''), await v('home-jour-open'), await v('home-hebdo-releves'), await v('home-constats-n')];
+    ok('Accueil : chiffres du suivi, rien dans les deux autres', JSON.stringify(got) === JSON.stringify(['3', '0', '60%', '3', '0', '0']), got.join(' ')); }
+  ok('Accueil : graphique d’évolution', await vis(page.getByTestId('home-jour').getByTestId('evolution').locator('svg')) && await vis(page.getByTestId('home-hebdo').getByText('Pas encore de données')));
+  await page.getByTestId('home-step').getByRole('button', { name: '12 mois' }).click(); ok('Accueil : évolution par mois', await vis(page.getByTestId('home-jour').getByText('Évolution par mois')) && (await page.getByTestId('home-jour-releves').textContent()) === '3');
+  ok('Accueil : pas de défilement de côté', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: path.join(OUT, '09f-accueil.png'), fullPage: true });
+  await page.goto(URL + '#/historique'); await page.getByTestId('hist-search').waitFor(); ok('Anciennes adresses redirigées', /#\/tour\/historique$/.test(page.url()));
+  await page.goto(URL + '#/export?date=2026-12-01'); await page.getByTestId('export-format').waitFor(); ok('Ancien lien de rapport : date gardée', /#\/tour\/rapport\?date=2026-12-01$/.test(page.url()));
+
   // --- Historique
-  await page.goto(URL + '#/historique');
+  await page.goto(URL + '#/tour/historique');
   await page.getByTestId('period-monthpick').click();
   ok('Historique : filtre mois disponible', (await page.getByTestId('deviation-card').count()) === 3);
   await page.getByTestId('hist-search').fill('diametre');
@@ -229,14 +241,14 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await closeModal();
 
   // --- Détail machine
-  await page.goto(URL + '#/operateurs'); await page.getByTestId('kpi-total').waitFor(); ok('Ancienne page Opérateurs : retour à l’accueil', /#\/$/.test(page.url()));
+  await page.goto(URL + '#/operateurs'); await page.getByTestId('home-jour').waitFor(); ok('Ancienne page Opérateurs : retour à l’accueil', /#\/$/.test(page.url()));
   await page.goto(URL + '#/machines');
   await page.getByText('Gaineuse 1').first().click();
   ok('Détail machine : historique sans opérateur', await vis(page.getByText('Historique des inspections')) && !/op[ée]rateur/i.test(await page.locator('main').textContent()));
   await shot('12-machine-detail');
 
   // --- Export Excel
-  await page.goto(URL + '#/export');
+  await page.goto(URL + '#/tour/rapport');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-excel').click()]);
   const xlsx = path.join(OUT, dl.suggestedFilename()); await dl.saveAs(xlsx);
   ok('Nom de fichier Excel', /^IMACAB_Suivi_journalier_\d{4}-\d{2}-\d{2}\.xlsx$/.test(dl.suggestedFilename()), dl.suggestedFilename());
@@ -323,12 +335,12 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   ok('Import : aperçu de la sauvegarde', await vis(page.getByTestId('restore-confirm')));
   await page.getByTestId('restore-confirm').click();
   await page.waitForTimeout(800);
-  await page.goto(URL + '#/');
+  await page.goto(URL + '#/tour/indicateurs');
   await page.getByRole('button', { name: "Aujourd'hui" }).click();
   ok('Import de l’ancienne sauvegarde : écart ajouté (4)', (await page.getByTestId('kpi-total').textContent()) === '4');
-  await page.goto(URL + '#/historique'); await page.getByTestId('period-monthpick').click(); await page.getByTestId('hist-search').fill('Ancien écart');
+  await page.goto(URL + '#/tour/historique'); await page.getByTestId('period-monthpick').click(); await page.getByTestId('hist-search').fill('Ancien écart');
   ok('Ancien statut « Ouvert » affiché « En cours »', await vis(page.getByTestId('deviation-card').filter({ hasText: 'Ancien écart importé' }).filter({ hasText: 'En cours' })));
-  await page.goto(URL + '#/');
+  await page.goto(URL + '#/tour/indicateurs');
   let TOTAL = 4;
 
   // --- Import de la base Excel (données de test fictives)
@@ -352,7 +364,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await page.goto(URL + '#/machines'); await page.getByTestId('machine-list').waitFor();
   ok('Machines : pas de défilement de côté sur téléphone', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await page.screenshot({ path: path.join(OUT, '12c-machines-mobile.png') });
-  await page.goto(URL + '#/');
+  await page.goto(URL + '#/tour/indicateurs');
   await page.getByTestId('kpi-total').waitFor();
 
   // ===== Comptes des agents 5S (zones) =====
@@ -391,7 +403,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
     return { c, p };
   };
   const histCount = async (p, search = '') => {
-    await p.goto(URL + '#/historique');
+    await p.goto(URL + '#/tour/historique');
     await p.getByTestId('period-monthpick').click();
     await p.getByTestId('hist-search').fill(search);
     await p.waitForTimeout(300);
@@ -428,7 +440,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await A1.p.getByRole('button', { name: 'Retirer D. Hier' }).click(); await A1.p.getByTestId('participants-done').click(); await A1.p.getByText('Participants (3)').waitFor();
   await A1.p.screenshot({ path: path.join(OUT, '19-agent-tour.png') });
   ok('Agent Extrusion : écarts de sa zone (4)', (await histCount(A1.p)) === 4);
-  await A1.p.goto(URL + '#/'); await A1.p.getByTestId('dash-scope').waitFor();
+  await A1.p.goto(URL + '#/tour/indicateurs'); await A1.p.getByTestId('dash-scope').waitFor();
   ok('Tableau de bord agent : « Mes zones : Extrusion »', (await A1.p.getByTestId('dash-scope').textContent()).includes('Mes zones : Extrusion'));
   ok('Tableau de bord agent : indicateurs de ses 4 machines', (await A1.p.getByTestId('mi-row').count()) === 4);
   ok('Tableau de bord agent : Pareto de sa zone', await vis(A1.p.getByTestId('pareto-chart').locator('svg')));
@@ -460,7 +472,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await A1.p.getByRole('button', { name: 'Fermer' }).last().click();
   await A1.p.getByRole('button', { name: 'Fermer' }).last().click().catch(() => undefined);
   // L'administrateur le voit en direct
-  await page.goto(URL + '#/historique'); await page.getByTestId('period-monthpick').click(); await page.getByTestId('hist-search').fill('Fuite');
+  await page.goto(URL + '#/tour/historique'); await page.getByTestId('period-monthpick').click(); await page.getByTestId('hist-search').fill('Fuite');
   ok('Administrateur : écart de l’agent reçu en direct', await waitCard(page, 'Fuite huile EXT-02'));
   await page.getByTestId('deviation-card').filter({ hasText: 'Fuite huile EXT-02' }).click();
   ok('Administrateur : photo de l’agent chargée', await vis(page.getByAltText("Photo de l'écart"), 15000));
@@ -500,7 +512,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   ok('Agent : pas de gestion des comptes ni des machines', await (async () => { await A3.p.goto(URL + '#/parametres'); await A3.p.getByTestId('my-account').waitFor(); return (await A3.p.getByTestId('accounts').count()) === 0 && (await A3.p.getByTestId('open-import').count()) === 0; })());
   ok('Mon compte : zone affichée', (await A3.p.getByTestId('my-zones').textContent()) === 'Câblage');
   // Périmètre de l'administrateur : vue d'un agent
-  await page.goto(URL + '#/');
+  await page.goto(URL + '#/tour/indicateurs');
   await page.getByTestId('dash-scope-select').selectOption({ label: 'Agent Trois (Câblage)' });
   ok('Administrateur : vue de l’agent Câblage (1 machine, 0 écart)', (await page.getByTestId('mi-row').count()) === 1 && (await page.getByTestId('kpi-total').textContent()) === '0');
   await page.getByTestId('dash-scope-select').selectOption({ label: 'Extrusion' });
@@ -528,7 +540,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   ok('Hors ligne : envoi en attente signalé', Number(await A1.p.locator('[data-testid=sync-badge]').first().getAttribute('data-pending')) > 0);
   await A1.p.screenshot({ path: path.join(OUT, '21-agent-hors-ligne.png') });
   await A1.c.setOffline(false);
-  await page.goto(URL + '#/historique'); await page.getByTestId('period-monthpick').click(); await page.getByTestId('hist-search').fill('hors ligne');
+  await page.goto(URL + '#/tour/historique'); await page.getByTestId('period-monthpick').click(); await page.getByTestId('hist-search').fill('hors ligne');
   ok('Retour du réseau : l’administrateur reçoit l’écart', await waitCard(page, 'Écart saisi hors ligne', 30000));
   TOTAL++;
   // Déconnexion : copie locale effacée (après l'envoi des saisies en attente)
@@ -541,7 +553,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await A1.c.close();
 
   // --- Hors ligne (service worker)
-  await page.goto(URL + '#/');
+  await page.goto(URL + '#/tour/indicateurs');
   await page.getByTestId('kpi-total').waitFor();
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload(); await page.waitForTimeout(500);
@@ -564,7 +576,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await page.goto(URL + '#/parametres');
   await page.getByTestId('theme').getByRole('button', { name: /Sombre/ }).click();
   await page.goto(URL + '#/tour'); await page.waitForTimeout(300); await shot('14-tour-dark');
-  await page.goto(URL + '#/'); await page.waitForTimeout(300); await shot('15-dashboard-dark');
+  await page.goto(URL + '#/tour/indicateurs'); await page.waitForTimeout(300); await shot('15-dashboard-dark');
   const noHScroll = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   ok('Pas de défilement horizontal (mobile)', noHScroll);
   const desk = await browser.newContext({ viewport: { width: 1366, height: 900 } });

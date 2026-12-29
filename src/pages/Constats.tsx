@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AlertTriangle, Camera, ClipboardList, Gavel, Loader2, Plus, Recycle, Search, Weight } from 'lucide-react';
 import { useData, useStoredState } from '../hooks';
 import { Empty, Kpi, PageHeader, Segmented } from '../components/ui';
 import ConstatForm from '../components/ConstatForm';
 import { DoneToggle, EtatBadge, RulesNotice, type Names } from '../components/ConstatParts';
-import { actionRows, canFollowConstat, constatProgress, decided, kg, machineOf, typesText } from '../lib/constats';
-import { monthLabel, monthOptions } from '../lib/stats';
+import FilterBar, { CONSTAT_BAR } from '../components/FilterBar';
+import { canFollowConstat, constatProgress, decided, kg, machineOf, typesText } from '../lib/constats';
+import { constatStats, filterConstats, fmtKg, newestFirst } from '../lib/constatStats';
+import { EMPTY_FILTERS, type Filters } from '../lib/stats';
 import { useSession } from '../lib/session';
 import { useSyncState } from '../lib/sync';
 import type { Constat } from '../types';
@@ -19,60 +21,60 @@ export function lastNames(list: Constat[]): Names {
   return { resp: pick((c) => c.decRespNom), dir: pick((c) => c.decDirNom) };
 }
 
-const INIT = { tab: 'constats' as 'constats' | 'actions', statut: 'en_cours' as 'en_cours' | 'solde' | '', month: '', zone: '' };
+const FILTERS: Filters = { ...EMPTY_FILTERS, period: 'all' };
 
-export default function Constats() {
+/** Saisie : constats et actions en cours. Historique : tous, avec les filtres. */
+export default function Constats({ historique = false }: { historique?: boolean }) {
   const data = useData();
   const nav = useNavigate();
+  const loc = useLocation();
   const { profile } = useSession();
   const denied = useSyncState().constatsDenied;
-  const [f, setF] = useStoredState('gw-constats', INIT);
+  const [view, setView] = useStoredState<{ tab: 'constats' | 'actions' }>(historique ? 'gw-constats-hist-vue' : 'gw-constats-vue', { tab: 'constats' });
+  const [filters, setFilters] = useStoredState<Filters>('gw-constats-hist', FILTERS);
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
   const [limit, setLimit] = useState(40);
   if (data.loading) return <div className="flex justify-center py-20"><Loader2 className="animate-spin" /></div>;
 
   const nq = norm(q.trim());
-  const scope = data.constats.filter((c) => (!f.month || c.date.startsWith(f.month)) && (!f.zone || c.zoneId === f.zone));
+  const scope = historique ? filterConstats(data.constats, filters, today()) : data.constats.filter((c) => c.status !== 'solde');
   const match = (c: Constat, more: string[] = []) => !nq || norm([c.ref, machineOf(c), c.zoneName, c.description, typesText(c), c.article, c.lot, c.contenaire, ...c.decision, ...more].join(' ')).includes(nq);
-  const list = scope.filter((c) => (!f.statut || c.status === f.statut) && match(c, [...c.actions, ...c.finales].flatMap((a) => [a.cause, a.action, a.responsable])))
-    .sort((a, b) => (b.date + b.time + b.ref).localeCompare(a.date + a.time + a.ref));
-  const allRows = actionRows(scope);
-  const rows = allRows.filter((r) => (!f.statut || r.a.etat === f.statut) && match(r.constat, [r.a.cause, r.a.action, r.a.responsable]));
-  const late = allRows.filter((r) => r.late).length;
-  const waiting = scope.filter((c) => c.status !== 'solde' && !decided(c)).length;
-  const total = scope.reduce((s, c) => s + (c.quantite ?? 0), 0);
+  const list = scope.filter((c) => match(c, [...c.actions, ...c.finales].flatMap((a) => [a.cause, a.action, a.responsable]))).sort(newestFirst);
+  const s = constatStats(scope);
+  const rows = s.actions.rows.filter((r) => (historique || r.a.etat !== 'solde') && match(r.constat, [r.a.cause, r.a.action, r.a.responsable]));
+  const open = (id: string) => nav(`/constats/${id}`, { state: { from: loc.pathname } });
 
   return (
     <div>
-      <PageHeader title="Constat anomalie" subtitle={`${scope.filter((c) => c.status !== 'solde').length} en cours · ${scope.length} au total`}
-        actions={<button className="btn-primary !px-4" onClick={() => setCreating(true)} disabled={denied || !(data.machines.length || data.zones.length)} data-testid="constat-new"><Plus size={20} />Nouveau</button>} />
+      {historique ? <PageHeader title="Historique" subtitle={`${list.length} constat(s) trouvé(s)${s.kg ? ` · ${fmtKg(s.kg)}` : ''}`} /> : (
+        <PageHeader title="Constats en cours" subtitle={`${s.total} constat(s) à suivre`}
+          actions={<button className="btn-primary !px-4" onClick={() => setCreating(true)} disabled={denied || !(data.machines.length || data.zones.length)} data-testid="constat-new"><Plus size={20} />Nouveau</button>} />
+      )}
       <RulesNotice />
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 mb-3" data-testid="constat-kpis">
-        <Kpi label="Déchet constaté" value={<span data-testid="kpi-kg">{kg(Math.round(total * 100) / 100)}</span>} icon={<Weight size={18} />} tone="amber" />
-        <Kpi label="Constats" value={scope.length} icon={<Recycle size={18} />} tone="blue" />
-        <Kpi label="Décisions à prendre" value={<span data-testid="kpi-decisions">{waiting}</span>} icon={<Gavel size={18} />} tone={waiting ? 'amber' : 'green'} />
-        <Kpi label="Actions en retard" value={<span data-testid="kpi-late">{late}</span>} icon={<AlertTriangle size={18} />} tone={late ? 'red' : 'green'} onClick={() => setF({ ...f, tab: 'actions', statut: 'en_cours' })} />
-      </div>
-      <div className="mb-2"><Segmented value={f.tab} onChange={(tab) => setF({ ...f, tab })} testid="constat-tabs" options={[{ id: 'constats', label: 'Constats' }, { id: 'actions', label: `Suivi des actions${allRows.length ? ` (${allRows.filter((r) => r.a.etat !== 'solde').length})` : ''}` }]} /></div>
-      <div className="mb-2"><Segmented value={f.statut} onChange={(statut) => setF({ ...f, statut })} testid="constat-statut" options={[{ id: 'en_cours', label: 'En cours' }, { id: 'solde', label: 'Soldés' }, { id: '', label: 'Tous' }]} /></div>
-      <div className={cx('grid gap-2 mb-3 grid-cols-2', data.zones.length > 1 && 'sm:grid-cols-[1fr_auto_auto]')}>
-        <div className="relative col-span-2 sm:col-span-1"><Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input className="input !pl-10 !py-2.5" placeholder="Machine, action, responsable, lot…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="constat-search" /></div>
-        <select className={cx('input !py-2.5', data.zones.length <= 1 && 'col-span-2 sm:col-span-1')} value={f.month} onChange={(e) => setF({ ...f, month: e.target.value })} aria-label="Mois"><option value="">Tous les mois</option>{monthOptions(today(), data.constats.map((c) => c.date)).map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}</select>
-        {data.zones.length > 1 && <select className="input !py-2.5" value={f.zone} onChange={(e) => setF({ ...f, zone: e.target.value })} aria-label="Zone"><option value="">Toutes zones</option>{data.zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</select>}
-      </div>
+      {historique ? <FilterBar filters={filters} onChange={setFilters} {...data} deviations={data.constats} inspections={[]} {...CONSTAT_BAR} /> : (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 mb-3" data-testid="constat-kpis">
+          <Kpi label="Déchet en cours" value={<span data-testid="kpi-kg">{kg(s.kg)}</span>} icon={<Weight size={18} />} tone="amber" />
+          <Kpi label="Constats en cours" value={s.total} icon={<Recycle size={18} />} tone="blue" />
+          <Kpi label="Décisions à prendre" value={<span data-testid="kpi-decisions">{s.waiting}</span>} icon={<Gavel size={18} />} tone={s.waiting ? 'amber' : 'green'} />
+          <Kpi label="Actions en retard" value={<span data-testid="kpi-late">{s.actions.late}</span>} icon={<AlertTriangle size={18} />} tone={s.actions.late ? 'red' : 'green'} onClick={() => setView({ tab: 'actions' })} />
+        </div>
+      )}
+      <div className="mb-2"><Segmented value={view.tab} onChange={(tab) => setView({ tab })} testid="constat-tabs" options={[{ id: 'constats', label: 'Constats' }, { id: 'actions', label: historique ? `Actions${s.actions.total ? ` (${s.actions.total})` : ''}` : `Suivi des actions${s.actions.open ? ` (${s.actions.open})` : ''}` }]} /></div>
+      <div className="relative mb-3"><Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input className="input !pl-10 !py-2.5" placeholder="Machine, action, responsable, lot…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="constat-search" /></div>
 
-      {f.tab === 'constats' ? (
+      {view.tab === 'constats' ? (
         list.length ? <>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5" data-testid="constat-list">{list.slice(0, limit).map((c) => <ConstatCard key={c.id} c={c} onOpen={() => nav(`/constats/${c.id}`)} />)}</div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5" data-testid="constat-list">{list.slice(0, limit).map((c) => <ConstatCard key={c.id} c={c} onOpen={() => open(c.id)} />)}</div>
           {list.length > limit && <button className="btn-secondary w-full mt-3" onClick={() => setLimit(limit + 40)}>Afficher plus ({list.length - limit})</button>}
-        </> : <Empty icon={<Recycle size={40} />} title={data.constats.length ? 'Aucun constat pour ce filtre' : 'Aucun constat d’anomalie'} text={data.constats.length ? 'Changez le statut, le mois ou la recherche.' : 'Appuyez sur « Nouveau » pour saisir le premier constat.'} />
+        </> : !data.constats.length ? <Empty icon={<Recycle size={40} />} title="Aucun constat d’anomalie" text={historique ? 'Les constats saisis apparaîtront ici.' : 'Appuyez sur « Nouveau » pour saisir le premier constat.'} />
+          : <Empty icon={<Recycle size={40} />} title={historique || nq ? 'Aucun constat pour ce filtre' : 'Aucun constat en cours'} text={historique || nq ? 'Changez la période, le statut ou la recherche.' : 'Les constats soldés sont dans l’historique.'} />
       ) : (
         rows.length ? (
           <ul className="space-y-2" data-testid="action-follow">{rows.slice(0, 200).map(({ constat: c, kind, a, late: l }) => (
             <li key={`${c.id}:${kind}:${a.id}`} className={cx('card p-3.5 flex gap-3 items-start border-l-[6px]', a.etat === 'solde' ? 'border-l-emerald-500' : l ? 'border-l-red-600' : 'border-l-amber-500')} data-testid="follow-row">
               <DoneToggle c={c} kind={kind} a={a} disabled={denied || !canFollowConstat(c, profile)} />
-              <Link to={`/constats/${c.id}`} className="min-w-0 flex-1 text-sm">
+              <Link to={`/constats/${c.id}`} state={{ from: loc.pathname }} className="min-w-0 flex-1 text-sm">
                 <div className={cx('font-bold break-words', a.etat === 'solde' && 'line-through decoration-slate-400')}>{a.action || `Cause : ${a.cause}`}</div>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-slate-500">
                   <EtatBadge solde={a.etat === 'solde'} late={l} />
@@ -83,9 +85,9 @@ export default function Constats() {
               </Link>
             </li>
           ))}</ul>
-        ) : <Empty icon={<ClipboardList size={40} />} title="Aucune action pour ce filtre" text="Les actions s’ajoutent dans chaque constat (plan d’action, actions finales)." />
+        ) : <Empty icon={<ClipboardList size={40} />} title={historique || nq ? 'Aucune action pour ce filtre' : 'Aucune action en cours'} text="Les actions s’ajoutent dans chaque constat (plan d’action, actions finales)." />
       )}
-      {creating && <ConstatForm data={data} onClose={() => setCreating(false)} onSaved={(id) => nav(`/constats/${id}`)} />}
+      {creating && <ConstatForm data={data} onClose={() => setCreating(false)} onSaved={open} />}
     </div>
   );
 }

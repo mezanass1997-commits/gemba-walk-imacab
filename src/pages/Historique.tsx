@@ -28,7 +28,7 @@ export default function Historique({ kind = 'jour' }: { kind?: TourKind }) {
   if (data.loading) return <div className="flex justify-center py-20"><Loader2 className="animate-spin" /></div>;
   return (
     <div>
-      <PageHeader title={hebdo ? 'Écarts Gemba Walk' : 'Historique'} subtitle={`${list.length} écart(s) trouvé(s)`} />
+      <PageHeader title="Historique" subtitle={`${list.length} écart(s) trouvé(s)`} />
       <div className="relative mb-2">
         <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
         <input className="input !pl-10" placeholder="Rechercher (titre, machine, n° écart…)" value={q} onChange={(e) => setQ(e.target.value)} data-testid="hist-search" />

@@ -69,8 +69,8 @@ export default function Tour({ kind = 'jour' }: { kind?: TourKind }) {
       {hebdo ? <WeekPicker week={date} onChange={setDate} /> : <>
       <div className="flex items-center justify-between gap-2 mb-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Suivi journalier</h1>
-          <div className="text-sm text-slate-500 dark:text-slate-400 capitalize">{frDateLong(date)}</div>
+          <h2 className="text-lg font-extrabold tracking-tight capitalize">{frDateLong(date)}</h2>
+          {date === today() && <div className="text-xs font-semibold text-emerald-600">Aujourd’hui</div>}
         </div>
         <input type="date" className="input !w-auto !py-2" value={date} max={today()} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Date d'inspection" data-testid="tour-date" />
       </div>
@@ -235,7 +235,7 @@ function RoundSummary({ date, tour, data, onClose }: { date: string; tour: Shift
     <Modal open onClose={onClose} wide title={<>{hebdo ? 'Résumé du Gemba Walk' : 'Résumé du suivi journalier'}<div className={cx('text-sm font-medium text-slate-500', !hebdo && 'capitalize')}>{hebdo ? weekLabel(date) : frDateLong(date)}</div></>}
       footer={<>
         <button className="btn-secondary flex-1" onClick={onClose}>Fermer</button>
-        <button className="btn-primary flex-1" onClick={() => nav(hebdo ? `/hebdo/rapport?semaine=${date}` : `/export?date=${date}`)} data-testid="summary-report"><FileSpreadsheet size={18} />Rapport</button>
+        <button className="btn-primary flex-1" onClick={() => nav(hebdo ? `/hebdo/rapport?semaine=${date}` : `/tour/rapport?date=${date}`)} data-testid="summary-report"><FileSpreadsheet size={18} />Rapport</button>
       </>}>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4" data-testid="summary-kpis">
         {[['Machines inspectées', `${stats.inspectedMachines}/${stats.totalMachines}`], ['Réalisation', fmtPct(stats.completion, 0)], ['Écarts', stats.totalDeviations], ['Critiques', stats.criticalDeviations]].map(([k, v]) => (

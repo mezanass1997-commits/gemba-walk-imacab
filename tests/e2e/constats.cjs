@@ -2,7 +2,7 @@
    MODE=anciennes-regles : règles Firestore pas encore republiées → la page prévient, le reste de l'application marche. */
 const { chromium, devices } = require('playwright');
 const path = require('path'); const fs = require('fs');
-const JSZip = require(path.join(__dirname, '../../node_modules/jszip'));
+const JSZip = require(path.join(__dirname, '../../node_modules/jszip')); const ExcelJS = require(path.join(__dirname, '../../node_modules/exceljs'));
 const URL = process.argv[2]; const OLD = process.env.MODE === 'anciennes-regles';
 const OUT = path.join(__dirname, 'output'); fs.mkdirSync(OUT, { recursive: true });
 const IMG = (n) => path.join(__dirname, '../../public', n);
@@ -53,8 +53,8 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   const u = U.p, d = D.p, t = T.p;
 
   // --- Menu et saisie par l'agent
-  ok('Menu du bas : « Constat » compris, sans débordement', (await u.locator('nav.fixed a, nav.fixed button').count()) === 6 && await vis(u.locator('nav.fixed').getByText('Constat', { exact: true })) && await noOverflow(u));
-  ok('Titre de la page « Constat anomalie »', await vis(u.getByRole('heading', { name: 'Constat anomalie' })) && !(await u.getByTestId('constat-rules-notice').count()));
+  ok('Menu du bas : « Constat » compris, sans débordement', (await u.locator('nav.fixed a').count()) === 5 && await vis(u.locator('nav.fixed').getByText('Constat', { exact: true })) && await noOverflow(u));
+  ok('Page « Constat anomalie » avec ses quatre onglets', await vis(u.getByRole('heading', { name: 'Constat anomalie' })) && (await u.getByTestId('section-tabs').getByRole('link').allTextContents()).join('|') === 'Saisie|Indicateurs|Historique|Rapport' && !(await u.getByTestId('constat-rules-notice').count()));
   await U.shot('c1-vide');
   await u.setViewportSize({ width: 360, height: 740 });
   ok('Petit téléphone (360 px) : menu sans texte coupé', await noOverflow(u) && await u.locator('nav.fixed a').evaluateAll((l) => l.every((e) => e.scrollWidth <= e.clientWidth))); await U.shot('c1b-360');
@@ -139,6 +139,19 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   ok('Validation : noms proposés, actions restantes signalées', (await a.getByTestId('val-resp-nom').inputValue()) === 'Resp Prod' && await vis(a.getByText('2 action(s) encore en cours')));
   await a.getByTestId('validation-solder').click(); await a.getByTestId('confirm-ok').click();
   ok('Constat soldé', await until(async () => (await a.getByTestId('constat-status').textContent()).includes('Soldé')));
+  await a.goto(URL + '#/constats'); ok('Constat soldé : plus dans la saisie', await until(async () => (await a.getByTestId('constat-card').count()) === 0));
+  await a.goto(URL + '#/constats/historique'); ok('Constat soldé : dans l’historique', await vis(a.getByTestId('constat-card').filter({ hasText: ref }))); await A.shot('c8-historique');
+  await a.getByTestId('constat-tabs').getByRole('button', { name: /Actions/ }).click(); ok('Historique : toutes les actions', (await a.getByTestId('follow-row').count()) === 3); await a.getByTestId('constat-tabs').getByRole('button', { name: 'Constats' }).click();
+  // Indicateurs, accueil et rapports de la page
+  await a.goto(URL + '#/constats/indicateurs'); ok('Indicateurs : constats, kg et soldés', await until(async () => (await a.getByTestId('ci-total').textContent()) === '1' && (await a.getByTestId('ci-kg').textContent()).startsWith('42,5') && (await a.getByTestId('ci-solved').textContent()) === '1') && (await a.getByTestId('pareto-vital').textContent()).includes('EXT-01')); await A.shot('c9-indicateurs', true); ok('Indicateurs : pas de débordement sur téléphone', await noOverflow(a));
+  await a.goto(URL + '#/'); ok('Accueil : constats de la semaine', await until(async () => (await a.getByTestId('home-constats-n').textContent()) === '1' && (await a.getByTestId('home-constats-kg').textContent()).startsWith('42,5')));
+  await a.goto(URL + '#/constats/rapport');
+  { const save = async (id) => { const [dl] = await Promise.all([a.waitForEvent('download', { timeout: 60000 }), a.getByTestId(id).click()]); const f = path.join(OUT, dl.suggestedFilename()); await dl.saveAs(f); return { name: dl.suggestedFilename(), f }; };
+    await a.getByTestId('export-format').getByRole('button', { name: 'Excel' }).click(); const x = await save('export-excel'); const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(x.f); const w = wb.getWorksheet('CONSTATS');
+    ok('Rapport Excel des constats : constat, 3 photos, actions', /^IMACAB_Constat_anomalie_\d{4}-\d{2}\.xlsx$/.test(x.name) && w.actualRowCount === 2 && w.getCell('A2').value === ref && w.getImages().length === 3 && wb.getWorksheet('ACTIONS').actualRowCount === 4, x.name);
+    await a.getByTestId('export-format').getByRole('button', { name: 'PowerPoint' }).click(); const pp = await save('export-ppt'); const zz = await JSZip.loadAsync(fs.readFileSync(pp.f)); const tx = (await Promise.all(Object.keys(zz.files).filter((n) => /slides\/slide\d+\.xml$/.test(n)).map((n) => zz.file(n).async('string')))).join(' ').replace(/<[^>]+>/g, ' ');
+    ok('Rapport PowerPoint des constats', /^IMACAB_Constat_anomalie_\d{4}-\d{2}\.pptx$/.test(pp.name) && tx.includes('Rapport Constat anomalie') && tx.includes(ref) && tx.includes('Broyage') === false && tx.includes('Resp Prod') && Object.keys(zz.files).filter((n) => /media\/image/.test(n)).length >= 3, pp.name); await A.shot('c10-rapport'); }
+  await a.goto(URL + '#/constats/historique'); await a.getByTestId('constat-card').filter({ hasText: ref }).click(); await a.getByTestId('constat-status').waitFor(); ok('Retour vers l’historique d’où l’on vient', await vis(a.getByRole('button', { name: 'Historique des constats' })));
   ok('Constat soldé : verrouillé chez l’agent', await until(async () => (await u.getByTestId('constat-status').textContent()).includes('Soldé') && !(await u.getByTestId('constat-edit').count()) && !(await u.getByTestId('add-actions').count()), 15000));
   await a.getByTestId('constat-reopen').click(); await a.getByTestId('confirm-ok').click();
   ok('Réouverture', await until(async () => (await u.getByTestId('constat-edit').count()) === 1, 15000));

@@ -57,8 +57,11 @@ Bloquer un agent : **Comptes des agents 5S** > crayon > décocher **Compte actif
 ## Suivi journalier et GEMBA WALK
 
 - **Suivi journalier** : une fiche par machine et par jour.
-- **GEMBA WALK** : la même saisie une fois par semaine (du lundi au dimanche), dans un espace à part : **Saisie**, **Indicateurs**, **Écarts**, **Rapport**.
-- Les fiches sont partagées par les agents de la zone. Les deux suivis ne se mélangent dans aucun écran ni rapport ; la fiche d'une machine propose les deux.
+- **GEMBA WALK** : la même saisie une fois par semaine (du lundi au dimanche).
+- **Constat anomalie** : voir plus bas.
+- Chacun a ses quatre onglets : **Saisie**, **Indicateurs**, **Historique**, **Rapport** (Excel ou PowerPoint, avec ses seules données).
+- Le **Tableau de bord** montre les trois côte à côte : chiffres de la semaine ou du mois comparés aux précédents, et évolution sur 12 semaines ou 12 mois.
+- Les fiches sont partagées par les agents de la zone. Les suivis ne se mélangent dans aucun rapport ; la fiche d'une machine propose les écarts des deux tours.
 - On audite les machines seulement : ni opérateur, ni poste (matin, après-midi, nuit).
 
 Technique : une fiche du jour porte `shiftId = 'jour'`, une fiche Gemba Walk `shiftId = 'hebdo'` et la date du lundi (`src/lib/hebdo.ts`). `useData()` ne renvoie que le suivi journalier, `useData('hebdo')` que le Gemba Walk.
@@ -96,6 +99,8 @@ Ce que fait l'application : règles Firestore (zone, auteur, taille et forme de 
 | `src/firebase-config.ts` | configuration du projet Firebase |
 | `src/lib/firebase.ts` | connexion à Firebase, identifiants et mots de passe |
 | `src/lib/auth.ts` | connexion, première installation, comptes des agents |
+| `src/lib/overview.ts`, `src/pages/Home.tsx` | tableau de bord : évolution des trois suivis |
+| `src/lib/excel.ts`, `ppt.ts`, `constatReport.ts`, `deck.ts` | rapports Excel et PowerPoint (`deck.ts` : gabarit commun) |
 | `src/lib/sync.ts` | synchronisation copie locale ↔ Firestore, photos à la demande |
 | `src/db.ts` | copie locale (IndexedDB) ; chaque écriture locale part vers Firestore |
 | `firestore.rules` | règles de sécurité (zones, auteurs, administrateur) |
@@ -117,6 +122,6 @@ npm install
 npm run dev          # développement
 npm test             # tests unitaires
 npm run test:rules   # règles Firestore (émulateur, Java requis)
-npm run test:e2e     # test de bout en bout dans Chromium (émulateurs)
+npm run test:e2e     # tests de bout en bout dans Chromium (émulateurs) : application, constats, Gemba Walk
 npm run build        # site dans dist/
 ```

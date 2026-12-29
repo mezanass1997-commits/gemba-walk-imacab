@@ -1,11 +1,12 @@
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
 import type { CategoryStat } from '../lib/stats';
 import { isoWeek, weekLabel } from '../lib/hebdo';
 import { fmtPct, frDate } from '../lib/utils';
 
 const tooltipStyle = { borderRadius: 12, border: '1px solid #cbd5e1', fontSize: 13, color: '#0f172a' };
 
-export function CategoryDonut({ data, total }: { data: CategoryStat[]; total: number }) {
+export type DonutRow = Pick<CategoryStat, 'id' | 'name' | 'color' | 'count' | 'pct'>;
+export function CategoryDonut({ data, total, unit = 'écarts' }: { data: DonutRow[]; total: number; unit?: string }) {
   const shown = data.filter((d) => d.count > 0);
   return (
     <div className="flex flex-col sm:flex-row items-center gap-4">
@@ -22,7 +23,7 @@ export function CategoryDonut({ data, total }: { data: CategoryStat[]; total: nu
         ) : <div className="w-full h-full rounded-full border-[18px] border-slate-200 dark:border-ink-700" />}
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
           <span className="text-3xl font-extrabold tabular-nums">{total}</span>
-          <span className="text-xs font-semibold text-slate-500">écarts</span>
+          <span className="text-xs font-semibold text-slate-500">{unit}</span>
         </div>
       </div>
       <ul className="w-full space-y-1.5" data-testid="category-legend">
@@ -70,6 +71,27 @@ export function TrendChart({ data, weekly }: { data: { date: string; count: numb
           <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} />
           <Tooltip contentStyle={tooltipStyle} labelFormatter={(d) => (weekly ? weekLabel(d as string) : frDate(d as string))} formatter={(v: number) => [v, 'Écarts']} />
           <Bar dataKey="count" fill="#2b7de9" radius={[6, 6, 0, 0]} isAnimationActive={false} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+export interface EvolutionSerie { key: string; name: string; color: string; fmt?: (v: number) => string }
+/** Évolution par semaine ou par mois : une ou deux séries de même unité (jamais deux échelles sur le même graphique) */
+export function EvolutionChart({ data, series, height = 'h-44' }: { data: { label: string; full: string }[]; series: EvolutionSerie[]; height?: string }) {
+  const values = data.flatMap((d) => series.map((s) => Number((d as Record<string, unknown>)[s.key] ?? 0)));
+  if (!values.some((v) => v > 0)) return <p className="rounded-xl bg-slate-50 dark:bg-ink-800 px-3 py-4 text-sm text-slate-500">Pas encore de données sur cette période.</p>;
+  return (
+    <div className={height} data-testid="evolution">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} margin={{ top: 6, right: 4, bottom: 0, left: -18 }} barGap={2} barCategoryGap="22%">
+          <CartesianGrid stroke="#94a3b833" vertical={false} />
+          <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={{ stroke: '#94a3b855' }} tickLine={false} interval="preserveStartEnd" minTickGap={4} />
+          <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} width={48} />
+          <Tooltip cursor={{ fill: '#94a3b822' }} contentStyle={tooltipStyle} labelFormatter={(_l, p) => p?.[0]?.payload?.full ?? _l} formatter={(v: number, n: string) => [series.find((s) => s.name === n)?.fmt?.(v) ?? v, n]} />
+          {series.length > 1 && <Legend verticalAlign="top" height={26} iconType="square" iconSize={10} formatter={(v) => <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{v}</span>} />}
+          {series.map((s) => <Bar key={s.key} dataKey={s.key} name={s.name} fill={s.color} maxBarSize={24} radius={[4, 4, 0, 0]} isAnimationActive={false} />)}
         </BarChart>
       </ResponsiveContainer>
     </div>
