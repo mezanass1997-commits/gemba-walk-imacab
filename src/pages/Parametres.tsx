@@ -5,7 +5,6 @@ import { Plus, Pencil, Trash2, Download, Upload, Factory, ChevronRight, Wand2, S
 import { db, setSetting } from '../db';
 import { useData, useIsAdmin, useTheme } from '../hooks';
 import { PageHeader, Modal, Segmented, Field, useConfirm, useToast } from '../components/ui';
-import { deleteZone, saveZone } from '../lib/repo';
 import { buildBackup, restoreBackup, validateBackup, TABLE_LABELS, type Validation, type TableName } from '../lib/backup';
 import { fetchPhotos } from '../lib/sync';
 import { editTypes } from '../lib/ecartTypes';
@@ -16,6 +15,7 @@ import { EXTRA_COLORS, SEVERITIES } from '../lib/defaults';
 import type { Category } from '../types';
 import { cx, uid } from '../lib/utils';
 import ImportBase from '../components/ImportBase';
+import ZonesAdmin from '../components/ZonesAdmin';
 
 async function exportBackupFile(devs: Deviation[], constats: Constat[]) {
   await fetchPhotos(devs, constats); // photos chargées depuis Firebase pour qu'elles soient dans le fichier
@@ -35,12 +35,10 @@ export default function Parametres() {
   const admin = useIsAdmin();
   const [theme, setTheme] = useTheme();
   const toast = useToast();
-  const confirm = useConfirm();
   const lastBackup = useLiveQuery(() => db.settings.get('lastBackupAt'), []);
   const android = (window as any).GembaAndroid as { version(): number; versionName?(): string; openMigration?(): void } | undefined;
   const [busy, setBusy] = useState<'' | 'export' | 'import'>('');
 
-  const [zoneEdit, setZoneEdit] = useState<{ id?: string; name: string } | null>(null);
   const [catEdit, setCatEdit] = useState<Category | null>(null);
   const [restore, setRestore] = useState<Validation | null>(null);
   const [importOpen, setImportOpen] = useState(false);
@@ -72,7 +70,9 @@ export default function Parametres() {
 
       <Section title="Mon compte"><MyAccount zones={data.zones} /></Section>
 
-      {admin && <Section title="Comptes des agents 5S" id="comptes"><AccountsAdmin zones={data.zones} /></Section>}
+      {admin && <Section title="Comptes des agents 5S" id="comptes"><AccountsAdmin zones={data.zones} machines={data.machines} /></Section>}
+
+      {admin && <Section title="Zones et machines" id="zones"><ZonesAdmin zones={data.zones} machines={data.machines} /></Section>}
 
       <Section title="Apparence">
         <Segmented value={theme} onChange={setTheme} options={[{ id: 'light', label: '☀ Clair' }, { id: 'dark', label: '☾ Sombre' }, { id: 'system', label: 'Système' }]} testid="theme" />
@@ -80,27 +80,12 @@ export default function Parametres() {
 
       {admin && <>
       <Section title="Référentiels">
-        <button className="btn-primary w-full mb-3" onClick={() => setImportOpen(true)} data-testid="open-import"><Upload size={18} />Importer la base (Excel : zones et machines)</button>
+        <button className="btn-secondary w-full mb-3" onClick={() => setImportOpen(true)} data-testid="open-import"><Upload size={18} />Importer la base (Excel : zones et machines)</button>
         <div className="divide-y divide-slate-100 dark:divide-ink-800 -my-2">
           {[{ to: '/machines', icon: Factory, label: 'Machines', n: data.machines.length }, { to: '/configuration', icon: Wand2, label: 'Assistant de configuration rapide', n: null }].map((l) => (
             <Link key={l.to} to={l.to} className="flex items-center gap-3 py-3 font-semibold"><l.icon size={20} className="text-brand-600" /><span className="flex-1">{l.label}</span>{l.n !== null && <span className="text-slate-500 tabular-nums">{l.n}</span>}<ChevronRight size={18} className="text-slate-400" /></Link>
           ))}
         </div>
-      </Section>
-
-      <Section title="Zones de production">
-        <ul className="space-y-1.5 mb-3">
-          {data.zones.map((z) => (
-            <li key={z.id} className="flex items-center gap-2 rounded-xl bg-slate-50 dark:bg-ink-800 px-3 py-2">
-              <span className="flex-1 font-semibold">{z.name}</span>
-              <span className="text-xs text-slate-500">{data.machines.filter((m) => m.zoneId === z.id).length} machine(s)</span>
-              <button className="btn-ghost !min-h-[40px] !px-2" onClick={() => setZoneEdit({ id: z.id, name: z.name })} aria-label="Renommer"><Pencil size={16} /></button>
-              <button className="btn-ghost !min-h-[40px] !px-2" aria-label="Supprimer" onClick={async () => { if (await confirm({ title: 'Supprimer la zone ?', danger: true, confirmLabel: 'Supprimer', message: <>Les machines de <b>{z.name}</b> passeront « sans zone ». L'historique conserve le nom de la zone.</> })) { await deleteZone(z.id); toast('Zone supprimée'); } }}><Trash2 size={16} className="text-red-600" /></button>
-            </li>
-          ))}
-          {!data.zones.length && <li className="text-sm text-slate-500">Aucune zone.</li>}
-        </ul>
-        <button className="btn-secondary w-full" onClick={() => setZoneEdit({ name: '' })} data-testid="add-zone"><Plus size={18} />Ajouter une zone</button>
       </Section>
 
       <Section title="Catégories d'écarts">
@@ -147,11 +132,6 @@ export default function Parametres() {
       <p className="text-center text-xs text-slate-500 my-6">IMACAB Gemba Walk · données en ligne (Firebase)</p>
 
       {/* --- Modales --- */}
-      <Modal open={!!zoneEdit} onClose={() => setZoneEdit(null)} title={zoneEdit?.id ? 'Renommer la zone' : 'Nouvelle zone'}
-        footer={<><button className="btn-secondary flex-1" onClick={() => setZoneEdit(null)}>Annuler</button><button className="btn-primary flex-1" data-testid="zone-save" onClick={async () => { if (!zoneEdit?.name.trim()) return; await saveZone(zoneEdit.name.trim(), zoneEdit.id); setZoneEdit(null); toast('Zone enregistrée'); }}>Enregistrer</button></>}>
-        <Field label="Nom de la zone"><input className="input" autoFocus value={zoneEdit?.name ?? ''} onChange={(e) => setZoneEdit((z) => z && { ...z, name: e.target.value })} placeholder="Ex. Extrusion, Câblage, Gainage" data-testid="zone-name" /></Field>
-      </Modal>
-
       <ImportBase open={importOpen} onClose={() => setImportOpen(false)} />
       {catEdit && <CategoryModal key={catEdit.id || 'new'} cat={catEdit} onClose={() => setCatEdit(null)} />}
 

@@ -1,4 +1,5 @@
 import { db } from '../db';
+import { allowedZones } from './session';
 import { sanitizeConstat } from './constats';
 import { DEFAULT_CATEGORIES, normalizeSeverity } from './defaults';
 
@@ -16,7 +17,10 @@ export const TABLE_LABELS: Record<TableName, string> = {
 
 export async function buildBackup(): Promise<Backup> {
   const data = {} as BackupData;
-  for (const t of TABLES) data[t] = await (db as any)[t].toArray();
+  // un agent 5S n'emporte que ses zones (machines, zones, saisies) ; l'administrateur a tout
+  const allowed = allowedZones();
+  const mine = (t: TableName, r: any) => !allowed || t === 'categories' || t === 'settings' || t === 'rounds' || allowed.has(t === 'zones' ? r.id : r.zoneId);
+  for (const t of TABLES) data[t] = (await (db as any)[t].toArray()).filter((r: any) => mine(t, r));
   return { app: BACKUP_APP, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), data };
 }
 

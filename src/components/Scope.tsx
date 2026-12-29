@@ -7,7 +7,7 @@ import { watchAccounts } from '../lib/auth';
 import { firebaseReady } from '../lib/firebase';
 
 /** Comptes des agents (administrateur seulement) */
-function useAgents(enabled: boolean): Profile[] {
+export function useAgents(enabled: boolean): Profile[] {
   const [list, setList] = useState<Profile[]>([]);
   useEffect(() => (enabled && firebaseReady ? watchAccounts((l) => setList(l.filter((a) => a.role === 'agent'))) : undefined), [enabled]);
   return list;

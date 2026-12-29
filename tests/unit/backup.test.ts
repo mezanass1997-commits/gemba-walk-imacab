@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { db } from '../../src/db';
 import { buildBackup, restoreBackup, validateBackup, resetAllData } from '../../src/lib/backup';
-import { saveMachine, getOrCreateInspection, saveDeviation, deleteDeviation, deleteInspection, resolveDeviation, historyCount, markCompliant } from '../../src/lib/repo';
+import { saveMachine, saveZone, getOrCreateInspection, saveDeviation, deleteDeviation, deleteInspection, resolveDeviation, historyCount, markCompliant } from '../../src/lib/repo';
+import { setSession } from '../../src/lib/session';
 import { DAY } from '../../src/lib/hebdo';
 import { computeStats, EMPTY_FILTERS } from '../../src/lib/stats';
 
@@ -32,6 +33,18 @@ describe('repository', () => {
     expect((await db.inspections.get(i.id))!.status).toBe('en_cours');
     await markCompliant(i.id);
     expect((await db.inspections.get(i.id))!.status).toBe('conforme');
+  });
+});
+
+describe('sauvegarde d’un agent', () => {
+  it('ses zones et leurs machines seulement ; tout pour l’administrateur', async () => {
+    const z1 = await saveZone('EXT'), z2 = await saveZone('GAINAGE'); await saveMachine({ name: 'Extrudeuse 1', zoneId: z1 }); await saveMachine({ name: 'Gaineuse 1', zoneId: z2 }); await saveMachine({ name: 'Seule' });
+    await db.table('operators').add({ id: 'o1', name: 'X', zoneId: z1, machineIds: [] });
+    const agent = { uid: 'u', name: 'A', identifiant: 'a', role: 'agent' as const, zones: [z2], actif: true };
+    try {
+      setSession({ profile: agent }); const b = (await buildBackup()).data; expect([b.zones.length, b.machines.map((m) => m.name), b.operators.length]).toEqual([1, ['Gaineuse 1'], 0]); expect(b.categories.length).toBeGreaterThan(0);
+      setSession({ profile: { ...agent, role: 'admin', zones: [] } }); expect((await buildBackup()).data.machines).toHaveLength(3);
+    } finally { setSession({ profile: null }); }
   });
 });
 

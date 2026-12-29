@@ -5,8 +5,9 @@ import { changeMyPassword, createAccount, logout, SignupClosedError, updateAccou
 import { authErrorMessage, checkIdentifiant, checkPassword } from '../lib/firebase';
 import { useSession } from '../lib/session';
 import { useSyncState } from '../lib/sync';
-import type { Profile, Role, Zone } from '../types';
-import { cx } from '../lib/utils';
+import type { Machine, Profile, Role, Zone } from '../types';
+import { saveZone } from '../lib/repo';
+import { cx, norm } from '../lib/utils';
 
 const ErrorBox = ({ msg }: { msg: string }) => msg ? <div className="rounded-xl bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300 px-3 py-2.5 text-sm font-semibold whitespace-pre-line" role="alert">{msg}</div> : null;
 const roleLabel = (r: Role) => (r === 'admin' ? 'Administrateur' : 'Agent 5S');
@@ -69,7 +70,7 @@ function PasswordModal({ open, onClose, profile }: { open: boolean; onClose: () 
 }
 
 /** Comptes des agents 5S (administrateur) */
-export function AccountsAdmin({ zones }: { zones: Zone[] }) {
+export function AccountsAdmin({ zones, machines }: { zones: Zone[]; machines: Machine[] }) {
   const { profile } = useSession();
   const [list, setList] = useState<Profile[] | null>(null);
   const [edit, setEdit] = useState<Profile | 'new' | null>(null);
@@ -91,13 +92,13 @@ export function AccountsAdmin({ zones }: { zones: Zone[] }) {
         </ul>
       )}
       <button className="btn-primary w-full" onClick={() => setEdit('new')} data-testid="account-new"><Plus size={18} />Créer un compte agent</button>
-      <p className="text-xs text-slate-500 mt-2">Mot de passe oublié : voir le fichier README (console Firebase).</p>
-      {edit && <AccountModal key={edit === 'new' ? 'new' : edit.uid} account={edit === 'new' ? null : edit} zones={zones} onClose={() => setEdit(null)} />}
+      <p className="text-xs text-slate-500 mt-2">Mot de passe oublié : créez un nouveau compte (autre identifiant, mêmes zones), puis désactivez l’ancien. Les écarts restent.</p>
+      {edit && <AccountModal key={edit === 'new' ? 'new' : edit.uid} account={edit === 'new' ? null : edit} zones={zones} machines={machines} onClose={() => setEdit(null)} />}
     </div>
   );
 }
 
-function AccountModal({ account, zones, onClose }: { account: Profile | null; zones: Zone[]; onClose: () => void }) {
+function AccountModal({ account, zones, machines, onClose }: { account: Profile | null; zones: Zone[]; machines: Machine[]; onClose: () => void }) {
   const toast = useToast();
   const [name, setName] = useState(account?.name ?? '');
   const [id, setId] = useState(account?.identifiant ?? '');
@@ -106,20 +107,28 @@ function AccountModal({ account, zones, onClose }: { account: Profile | null; zo
   const [zs, setZs] = useState<string[]>(account?.zones ?? []);
   const [actif, setActif] = useState(account?.actif ?? true);
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const [newZone, setNewZone] = useState('');
+  const seen = machines.filter((m) => m.active && !!m.zoneId && zs.includes(m.zoneId));
+  /** Zone écrite à la main : créée à l'enregistrement du compte (ou reprise si elle existe déjà) */
+  async function allZones(): Promise<string[]> {
+    const name = newZone.trim(); if (!name) return zs;
+    const id = zones.find((z) => norm(z.name) === norm(name))?.id ?? await saveZone(name);
+    return [...new Set([...zs, id])];
+  }
   const toggle = (z: string) => setZs((l) => (l.includes(z) ? l.filter((x) => x !== z) : [...l, z]));
   async function save() {
     if (!name.trim()) { setErr('Saisissez le nom.'); return; }
-    if (role === 'agent' && !zs.length) { setErr('Choisissez au moins une zone pour l’agent.'); return; }
-    if (zs.length > 30) { setErr('30 zones au maximum par agent.'); return; }
+    if (role === 'agent' && !zs.length && !newZone.trim()) { setErr('Choisissez au moins une zone pour l’agent.'); return; }
+    if (zs.length + (newZone.trim() ? 1 : 0) > 30) { setErr('30 zones au maximum par agent.'); return; }
     setBusy(true); setErr('');
     try {
       if (account) {
-        await updateAccount(account.uid, { name: name.trim(), role, zones: role === 'admin' ? [] : zs, actif });
+        await updateAccount(account.uid, { name: name.trim(), role, zones: role === 'admin' ? [] : await allZones(), actif });
         toast('Compte modifié');
       } else {
         const e = checkIdentifiant(id) ?? checkPassword(pw, id, name);
         if (e) { setErr(e); setBusy(false); return; }
-        await createAccount({ name, identifiant: id, password: pw, role, zones: role === 'admin' ? [] : zs });
+        await createAccount({ name, identifiant: id, password: pw, role, zones: role === 'admin' ? [] : await allZones() });
         toast('Compte créé');
       }
       onClose();
@@ -137,9 +146,11 @@ function AccountModal({ account, zones, onClose }: { account: Profile | null; zo
         <div><span className="label">Rôle</span><Segmented value={role} onChange={setRole} options={[{ id: 'agent', label: 'Agent 5S' }, { id: 'admin', label: 'Administrateur' }]} testid="account-role" /></div>
         {role === 'agent' && <div>
           <span className="label">Zones de l’agent</span>
-          {zones.length ? <div className="flex flex-wrap gap-2" data-testid="account-zones">
+          {zones.length > 0 && <div className="flex flex-wrap gap-2" data-testid="account-zones">
             {zones.map((z) => <button type="button" key={z.id} className={zs.includes(z.id) ? 'chip-on' : 'chip-off'} onClick={() => toggle(z.id)}>{z.name}</button>)}
-          </div> : <p className="text-sm text-amber-600">Créez d’abord les zones (Paramètres &gt; Zones de production).</p>}
+          </div>}
+          <input className="input mt-2" value={newZone} onChange={(e) => setNewZone(e.target.value)} placeholder="+ Nouvelle zone (écrire son nom)" aria-label="Nouvelle zone" data-testid="account-new-zone" />
+          <p className="text-xs text-slate-500 mt-2" data-testid="account-machines">{seen.length ? <>L’agent verra seulement <b>{seen.length} machine(s)</b> : {seen.map((m) => m.name).join(', ')}.</> : 'Aucune machine dans ce choix pour l’instant : ajoutez-les dans « Zones et machines ».'}</p>
         </div>}
         {account && <label className="flex items-center gap-3 text-sm font-semibold"><input type="checkbox" className="w-5 h-5" checked={actif} onChange={(e) => setActif(e.target.checked)} data-testid="account-actif" />Compte actif</label>}
         <ErrorBox msg={err} />
