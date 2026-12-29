@@ -1,5 +1,5 @@
 import {
-  browserLocalPersistence, browserSessionPersistence, createUserWithEmailAndPassword, EmailAuthProvider, onAuthStateChanged,
+  browserSessionPersistence, createUserWithEmailAndPassword, EmailAuthProvider, indexedDBLocalPersistence, onAuthStateChanged,
   reauthenticateWithCredential, setPersistence, signInWithEmailAndPassword, signOut, updatePassword
 } from 'firebase/auth';
 import { collection, doc, getDoc, onSnapshot, setDoc, updateDoc, writeBatch, serverTimestamp, type Unsubscribe } from 'firebase/firestore';
@@ -60,7 +60,9 @@ export function initAuth() {
 
 export async function login(identifiant: string, password: string, remember: boolean) {
   const { auth } = fb();
-  await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+  // IndexedDB, comme au lancement (firebase.ts) : enregistrée ailleurs, la session serait déplacée à l'ouverture
+  // d'un deuxième onglet, et le premier se retrouverait déconnecté.
+  await setPersistence(auth, remember ? indexedDBLocalPersistence : browserSessionPersistence);
   await signInWithEmailAndPassword(auth, toEmail(identifiant), password);
 }
 
@@ -69,7 +71,7 @@ export async function firstInstall(name: string, identifiant: string, password: 
   const { auth, fs } = fb();
   installing = true;
   try {
-    await setPersistence(auth, browserLocalPersistence);
+    await setPersistence(auth, indexedDBLocalPersistence);
     const cred = await createUserWithEmailAndPassword(auth, toEmail(identifiant), password);
     const uid = cred.user.uid;
     const b = writeBatch(fs);

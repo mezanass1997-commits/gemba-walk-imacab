@@ -418,6 +418,8 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
     await p.screenshot({ path: path.join(OUT, '18-login.png') }); await c.close(); }
 
   const A1 = await agentPage('a.un', 'Agent1pass');
+  { const deux = await A1.c.newPage(); await deux.goto(URL); ok('Deuxième onglet : déjà connecté', await vis(deux.getByTestId('home-jour'), 15000)); await deux.waitForTimeout(2500);
+    ok('Deuxième onglet ouvert : le premier reste connecté', await vis(A1.p.getByTestId('home-jour')) && !(await A1.p.getByTestId('login-id').count())); await deux.close(); }
   await A1.p.goto(URL + '#/tour'); await A1.p.getByTestId('machine-card').first().waitFor();
   const a1cards = await A1.p.getByTestId('machine-card').allTextContents();
   ok('Agent Extrusion : seulement les machines de sa zone (4)', a1cards.length === 4 && !a1cards.some((t) => /Armure|TREF/.test(t)), `machines=${a1cards.length}`);
