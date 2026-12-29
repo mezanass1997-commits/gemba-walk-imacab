@@ -2,28 +2,28 @@ import { useState } from 'react';
 import { SlidersHorizontal, RotateCcw } from 'lucide-react';
 import type { Filters, Period } from '../lib/stats';
 import { EMPTY_FILTERS, PERIOD_LABELS, monthLabel, monthOptions } from '../lib/stats';
-import type { Category, Machine, Operator, Shift, Zone } from '../types';
+import type { Category, Machine, Zone } from '../types';
 import { SEVERITIES, STATUSES } from '../lib/defaults';
 import { mondayOf, weekLabel, weekOptions, weekShort } from '../lib/hebdo';
 import { cx, today } from '../lib/utils';
 
-/** Tour hebdomadaire : période choisie par semaine ou par mois, sans poste */
-export const HEBDO_BAR: Pick<Props, 'periods' | 'hide'> = { periods: ['weekpick', 'month', 'monthpick', 'all'], hide: ['shiftId'] };
+/** Gemba Walk : période choisie par semaine ou par mois */
+export const HEBDO_BAR: Pick<Props, 'periods'> = { periods: ['weekpick', 'month', 'monthpick', 'all'] };
 
 interface Props {
   filters: Filters;
   onChange: (f: Filters) => void;
-  machines: Machine[]; zones: Zone[]; operators: Operator[]; categories: Category[]; shifts: Shift[];
+  machines: Machine[]; zones: Zone[]; categories: Category[];
   deviations?: { date: string }[];   // pour proposer les mois et semaines contenant des données
   inspections?: { date: string }[];
   hide?: (keyof Filters)[];
   periods?: Period[];
 }
 
-export default function FilterBar({ filters: f, onChange, machines, zones, operators, categories, shifts, deviations = [], inspections = [], hide = [], periods = ['today', 'yesterday', 'week', 'month', 'monthpick', 'all', 'custom'] }: Props) {
+export default function FilterBar({ filters: f, onChange, machines, zones, categories, deviations = [], inspections = [], hide = [], periods = ['today', 'yesterday', 'week', 'month', 'monthpick', 'all', 'custom'] }: Props) {
   const [open, setOpen] = useState(false);
   const set = (p: Partial<Filters>) => onChange({ ...f, ...p });
-  const keys: (keyof Filters)[] = ['machineId', 'zoneId', 'operatorId', 'shiftId', 'categoryId', 'severity', 'status'];
+  const keys: (keyof Filters)[] = ['machineId', 'zoneId', 'categoryId', 'severity', 'status'];
   const active = keys.filter((k) => !hide.includes(k) && f[k]).length;
   const show = (k: keyof Filters) => !hide.includes(k);
   const sel = 'input !py-2.5';
@@ -69,10 +69,6 @@ export default function FilterBar({ filters: f, onChange, machines, zones, opera
             <option value="">Toutes zones</option>{zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</select>}
           {show('machineId') && <select className={sel} value={f.machineId} onChange={(e) => set({ machineId: e.target.value })} aria-label="Machine">
             <option value="">Toutes machines</option>{machines.filter((m) => !f.zoneId || m.zoneId === f.zoneId).map((m) => { const z = zones.find((x) => x.id === m.zoneId)?.name; return <option key={m.id} value={m.id}>{m.code ? `${m.code} – ` : ''}{m.name}{z && !f.zoneId ? ` (${z})` : ''}</option>; })}</select>}
-          {show('operatorId') && <select className={sel} value={f.operatorId} onChange={(e) => set({ operatorId: e.target.value })} aria-label="Opérateur">
-            <option value="">Tous opérateurs</option>{operators.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>}
-          {show('shiftId') && <select className={sel} value={f.shiftId} onChange={(e) => set({ shiftId: e.target.value })} aria-label="Poste">
-            <option value="">Tous postes</option>{shifts.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}
           {show('categoryId') && <select className={sel} value={f.categoryId} onChange={(e) => set({ categoryId: e.target.value })} aria-label="Catégorie">
             <option value="">Toutes catégories</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
           {show('severity') && <select className={sel} value={f.severity} onChange={(e) => set({ severity: e.target.value as Filters['severity'] })} aria-label="Sévérité">

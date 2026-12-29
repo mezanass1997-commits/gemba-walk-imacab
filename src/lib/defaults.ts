@@ -1,4 +1,4 @@
-import type { Category, Shift, Severity, DevStatus } from '../types';
+import type { Category, Severity, DevStatus } from '../types';
 
 export const SEVERITIES: { id: Severity; label: string; color: string }[] = [
   { id: '0', label: '0 %', color: '#64748b' },
@@ -30,12 +30,6 @@ export const normalizeStatus = (s: unknown): DevStatus => (s === 'resolu' ? 'res
 export const statusLabel = (s: DevStatus) => (s === 'resolu' ? 'Soldé' : 'En cours');
 
 export const MACHINE_TYPES = ['Extrudeuse', 'Gaineuse', 'Torsadeuse', 'Assembleuse', 'Câbleuse', 'Dévidage', 'Survideuse', 'Tréfileuse', 'Armure', 'Rubanage', 'Injection', 'Montage', 'Bobinoir', 'Chariot élévateur', "Chef d'équipe", 'Autre'];
-
-export const DEFAULT_SHIFTS: Shift[] = [
-  { id: 'matin', name: 'Matin', start: '06:00' },
-  { id: 'apres-midi', name: 'Après-midi', start: '14:00' },
-  { id: 'nuit', name: 'Nuit', start: '22:00' }
-];
 
 export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'cat-5s', key: '5s', name: '5S', color: '#2b7de9', order: 1, active: true,

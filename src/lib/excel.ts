@@ -1,6 +1,6 @@
 import type ExcelJSType from 'exceljs';
-import type { Category, Deviation, Inspection, Machine, Operator, Zone } from '../types';
-import { computeStats, describeRange, fileStamp, monthKeyLabel, reportTitle, type Filters, type Stats } from './stats';
+import type { Category, Deviation, Inspection, Machine, Zone } from '../types';
+import { computeStats, describeRange, monthKeyLabel, reportFile, reportTitle, type Filters, type Stats } from './stats';
 import { enteredOn, weekKey, type TourKind } from './hebdo';
 import { isCritical } from './defaults';
 import { statusLabel, SEVERITIES } from './defaults';
@@ -105,11 +105,11 @@ function barsPNG(title: string, items: { label: string; value: number }[], color
 }
 
 export interface ExportInput {
-  deviations: Deviation[]; inspections: Inspection[]; machines: Machine[]; operators: Operator[]; categories: Category[]; zones: Zone[];
+  deviations: Deviation[]; inspections: Inspection[]; machines: Machine[]; categories: Category[]; zones: Zone[];
 }
 /** Vignette d'une photo d'écart (JPEG réduit) et ses dimensions */
 export interface Thumb { dataUrl: string; w: number; h: number; }
-export interface ExportOptions { photos?: Map<string, Thumb>; logo?: Thumb | null; /** tour exportée : journalière (défaut) ou hebdomadaire */ kind?: TourKind; }
+export interface ExportOptions { photos?: Map<string, Thumb>; logo?: Thumb | null; /** Suivi journalier (défaut) ou Gemba Walk de la semaine */ kind?: TourKind; }
 
 /** Réduit une image (dataURL) pour l'insérer dans Excel sans alourdir le fichier */
 export async function makeThumb(dataUrl: string, max = 360): Promise<Thumb | null> {
@@ -135,12 +135,12 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   const ExcelJS = (await import('exceljs')).default;
   const todayStr = today();
   const stats = computeStats(input, filters, todayStr);
-  // Tour hebdomadaire : une fiche porte la date du lundi ; colonnes « Semaine du », « Semaine » et « Saisi le »
+  // Gemba Walk : une fiche porte la date du lundi ; colonnes « Semaine du », « Semaine » et « Saisi le »
   const hebdo = opts.kind === 'hebdo';
   const groupKey = hebdo ? weekKey : monthKeyLabel;
   const groupName = hebdo ? 'Semaine' : 'Mois';
   const dateName = hebdo ? 'Semaine du' : 'Date';
-  const postCol: Col = hebdo ? { header: 'Saisi le', key: 'entered', width: 12, fmt: 'dd/mm/yyyy' } : { header: 'Poste', key: 'shiftName', width: 12 };
+  const enteredCol: Col[] = hebdo ? [{ header: 'Saisi le', key: 'entered', width: 12, fmt: 'dd/mm/yyyy' }] : [];
   const wb = new ExcelJS.Workbook();
   wb.creator = 'IMACAB Gemba Walk';
   wb.created = new Date();
@@ -151,7 +151,7 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   ws.columns = [{ width: 40 }, { width: 16 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 3 }];
   // En-tête : logo IMACAB + titre
   ws.mergeCells('B1:I1');
-  const t = ws.getCell('B1'); t.value = hebdo ? reportTitle(filters, todayStr, 'hebdo').toUpperCase() : 'GEMBA WALK – RAPPORT DE PRODUCTION';
+  const t = ws.getCell('B1'); t.value = reportTitle(filters, todayStr, opts.kind).toUpperCase();
   t.font = { bold: true, size: 18, color: { argb: C.dark } };
   t.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }; ws.getRow(1).height = 48;
   for (let c = 1; c <= 9; c++) ws.getRow(1).getCell(c).border = { bottom: { style: 'thick', color: { argb: 'FFD7141A' } } };
@@ -180,7 +180,7 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
     ['Écarts en cours (non soldés)', stats.openDeviations],
     ['Écarts critiques (sévérité ≥ 75 %)', stats.criticalDeviations],
     ['Sévérité moyenne', stats.totalDeviations ? stats.devs.reduce((a, d) => a + Number(d.severity), 0) / stats.totalDeviations / 100 : 0, '0%'],
-    ['Opérateurs concernés', stats.operatorsInvolved]
+    ['Écarts soldés', stats.totalDeviations - stats.openDeviations]
   ];
   for (const [label, val, fmt] of kpis) {
     const a = ws.getCell(`A${r}`), b = ws.getCell(`B${r}`);
@@ -220,10 +220,10 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   section('CLASSEMENT DES MACHINES (par nombre d\'écarts)');
   const mStart = r + 1;
   r = writeTable(ws, [
-    { header: 'Machine', key: 'name', width: 30 }, { header: 'Opérateur(s)', key: 'ops', width: 16 }, { header: 'Total', key: 'total', width: 12 },
+    { header: 'Machine', key: 'name', width: 30 }, { header: 'Inspections', key: 'inspections', width: 16 }, { header: 'Total', key: 'total', width: 12 },
     { header: '5S', key: 's5', width: 12 }, { header: 'Prod. NC', key: 'nc', width: 12 }, { header: 'Déchets', key: 'dechets', width: 12 },
     { header: 'Sécurité', key: 'securite', width: 12 }, { header: 'Autres', key: 'autres', width: 12 }, { header: '% du total', key: 'pct', width: 12, fmt: '0.0%' }
-  ], stats.byMachine.slice(0, 20).map((m) => ({ ...m, ops: m.operators.join(', '), pct: frac(m.pct) })), r, 1, false);
+  ], stats.byMachine.slice(0, 20).map((m) => ({ ...m, pct: frac(m.pct) })), r, 1, false);
   dataBar(ws, 3, mStart, r - 1, 'FFF59E0B', 2);
   r += 1;
   if (imgBars) {
@@ -232,42 +232,35 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
     r += Math.ceil((70 + n * 32) * 600 / 720 / 20) + 1;
   }
 
-  section('CLASSEMENT DES OPÉRATEURS (suivi d\'inspection – amélioration continue)');
-  const oStart = r + 1;
-  r = writeTable(ws, [
-    { header: 'Opérateur', key: 'name', width: 30 }, { header: 'Inspections', key: 'inspections', width: 16 }, { header: 'Total', key: 'total', width: 12 },
-    { header: '5S', key: 's5', width: 12 }, { header: 'Prod. NC', key: 'nc', width: 12 }, { header: 'Déchets', key: 'dechets', width: 12 },
-    { header: 'Sécurité', key: 'securite', width: 12 }, { header: 'Autres', key: 'autres', width: 12 }, { header: '% du total', key: 'pct', width: 12, fmt: '0.0%' }
-  ], stats.byOperator.slice(0, 20).map((o) => ({ ...o, pct: frac(o.pct) })), r, 1, false);
-  dataBar(ws, 3, oStart, r - 1, 'FF9333EA', 3);
-  r += 1;
   ws.mergeCells(`A${r}:I${r + 1}`);
   const note = ws.getCell(`A${r}`);
-  note.value = "Note : les pourcentages représentent la part des écarts enregistrés sur la période, et non un taux de productivité ou de qualité. Ces statistiques servent au suivi des inspections et à l'amélioration continue ; elles ne constituent pas une base de décision disciplinaire. Comparer en tenant compte du nombre d'inspections. Sur une machine à plusieurs opérateurs, l'écart compte pour chacun : la somme des parts peut dépasser 100 %.";
+  note.value = "Note : les pourcentages représentent la part des écarts enregistrés sur la période, et non un taux de productivité ou de qualité. Comparer les machines en tenant compte du nombre d'inspections.";
   note.alignment = { wrapText: true, vertical: 'top' }; note.font = { italic: true, size: 9, color: { argb: 'FF64748B' } };
   ws.getRow(r).height = 24; ws.getRow(r + 1).height = 24;
 
   /* ===== 2. ECARTS ===== */
   const we = wb.addWorksheet('ECARTS', { views: [{ state: 'frozen', ySplit: 1 }] });
   const devs = [...stats.devs].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-  const eEnd = writeTable(we, [
+  const eCols: Col[] = [
     { header: 'ID', key: 'ref', width: 18 }, { header: dateName, key: 'date', width: 12, fmt: 'dd/mm/yyyy' }, { header: groupName, key: 'mois', width: 17 }, { header: 'Heure', key: 'time', width: 8 },
-    postCol, { header: 'Machine', key: 'machine', width: 24 }, { header: 'Zone', key: 'zoneName', width: 16 },
-    { header: 'Opérateur', key: 'operatorName', width: 22 }, { header: 'Catégorie', key: 'categoryName', width: 20 }, { header: 'Titre', key: 'title', width: 28 },
+    ...enteredCol, { header: 'Machine', key: 'machine', width: 24 }, { header: 'Zone', key: 'zoneName', width: 16 },
+    { header: 'Catégorie', key: 'categoryName', width: 20 }, { header: 'Titre', key: 'title', width: 28 },
     { header: 'Description', key: 'description', width: 40 }, { header: 'Sévérité', key: 'sev', width: 11, fmt: '0%', align: 'center' }, { header: 'Statut', key: 'st', width: 11 },
     { header: 'Action corrective', key: 'correctiveAction', width: 36 }, { header: 'Responsable', key: 'responsible', width: 18 },
     { header: 'Soldé le', key: 'resolutionDate', width: 14, fmt: 'dd/mm/yyyy' },
     { header: 'Image écart', key: 'img', width: 24, align: 'center' },
     { header: 'Image après', key: 'imgAfter', width: 24, align: 'center' }
-  ], devs.map((d) => ({
+  ];
+  const eIdx = (key: string) => eCols.findIndex((c) => c.key === key);
+  const eEnd = writeTable(we, eCols, devs.map((d) => ({
     ...d, date: xlDate(d.date), entered: xlDate(enteredOn(d)), mois: groupKey(d.date), resolutionDate: xlDate(d.resolutionDate), sev: Number(d.severity) / 100, st: statusLabel(d.status),
     machine: d.machineCode ? `${d.machineCode} – ${d.machineName}` : d.machineName,
     img: d.photoId ? (opts.photos?.get(d.photoId) ? '' : 'Photo non disponible') : '—',
     imgAfter: d.afterPhotoId ? (opts.photos?.get(d.afterPhotoId) ? '' : 'Photo non disponible') : '—'
   })));
-  // Vignettes des photos (avant : colonne Q, après : colonne R) : ancrées à leur cellule (suivent les lignes lors du filtrage), proportions conservées
+  // Vignettes des photos (avant et après) : ancrées à leur cellule (suivent les lignes lors du filtrage), proportions conservées
   // Largeur de colonne 24 caractères ≈ 173 px ; hauteur de ligne 120 px ; 1 px = 9525 EMU
-  const CELL_W = 173, CELL_H = 120, PAD = 6, IMG_COL = 16, AFTER_COL = 17, EMU = 9525;
+  const CELL_W = 173, CELL_H = 120, PAD = 6, IMG_COL = eIdx('img'), AFTER_COL = eIdx('imgAfter'), EMU = 9525;
   devs.forEach((d, i) => {
     const row = i + 1; // index 0 = en-tête
     ([[d.photoId, IMG_COL], [d.afterPhotoId, AFTER_COL]] as const).forEach(([pid, col]) => {
@@ -287,11 +280,11 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   if (devs.length) {
     const fill = (argb: string) => ({ fill: { type: 'pattern', pattern: 'solid', bgColor: { argb } } as any });
     // Sévérité : échelle de couleur vert (0 %) → jaune (50 %) → rouge (100 %)
-    we.addConditionalFormatting({ ref: `L2:L${eEnd - 1}`, rules: [
+    we.addConditionalFormatting({ ref: `${colLetter(eIdx('sev') + 1)}2:${colLetter(eIdx('sev') + 1)}${eEnd - 1}`, rules: [
       { type: 'colorScale', priority: 1, cfvo: [{ type: 'num', value: 0 }, { type: 'num', value: 0.5 }, { type: 'num', value: 1 }],
         color: [{ argb: 'FFBBF7D0' }, { argb: 'FFFDE68A' }, { argb: 'FFFCA5A5' }] } as any
     ] });
-    we.addConditionalFormatting({ ref: `M2:M${eEnd - 1}`, rules: [
+    we.addConditionalFormatting({ ref: `${colLetter(eIdx('st') + 1)}2:${colLetter(eIdx('st') + 1)}${eEnd - 1}`, rules: [
       { type: 'containsText', operator: 'containsText', text: 'Soldé', priority: 4, style: { ...fill('FFDCFCE7'), font: { color: { argb: 'FF166534' } } } } as any,
       { type: 'containsText', operator: 'containsText', text: 'En cours', priority: 6, style: fill('FFFEF3C7') } as any
     ] });
@@ -318,18 +311,7 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   ], machinesRows);
   dataBar(wm, 14, 2, mEnd - 1, 'FFF59E0B', 1);
 
-  /* ===== 4. OPERATEURS ===== */
-  const wo = wb.addWorksheet('OPERATEURS', { views: [{ state: 'frozen', ySplit: 1 }] });
-  const oEnd = writeTable(wo, [
-    { header: 'ID opérateur', key: 'oid', width: 14 }, { header: 'Opérateur', key: 'name', width: 24 }, { header: 'Matricule', key: 'matricule', width: 12 },
-    { header: 'Machines (affectations)', key: 'machines', width: 30 }, { header: "Nombre d'inspections", key: 'inspections', width: 14 },
-    { header: 'Total écarts', key: 'total', width: 12 }, { header: '5S', key: 's5', width: 8 }, { header: 'Production NC', key: 'nc', width: 14 },
-    { header: 'Déchets', key: 'dechets', width: 10 }, { header: 'Sécurité', key: 'securite', width: 10 }, { header: 'Autres écarts', key: 'autres', width: 12 },
-    { header: '% du total des écarts', key: 'pct', width: 16, fmt: '0.0%' }
-  ], stats.byOperator.map((o) => ({ ...o, oid: o.operatorId === '__none__' ? '—' : o.operatorId.slice(0, 8).toUpperCase(), machines: o.machines.join(', '), pct: frac(o.pct) })));
-  dataBar(wo, 12, 2, oEnd - 1, 'FF9333EA', 1);
-
-  /* ===== 5. STATISTIQUES ===== */
+  /* ===== 4. STATISTIQUES ===== */
   const ws5 = wb.addWorksheet('STATISTIQUES', { views: [{ state: 'frozen', ySplit: 1 }] });
   const sEnd = writeTable(ws5, [
     { header: 'Catégorie', key: 'name', width: 26 }, { header: 'Total écarts', key: 'count', width: 13 }, { header: 'Pourcentage', key: 'pct', width: 13, fmt: '0.0%' },
@@ -341,7 +323,7 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
   tr.getCell(1).alignment = { horizontal: 'left' }; tr.getCell(3).numFmt = '0.0%';
   dataBar(ws5, 3, 2, sEnd - 1, 'FF2B7DE9', 1);
 
-  /* ===== 6. PAR MOIS (ou PAR SEMAINE) ===== */
+  /* ===== 5. PAR MOIS (ou PAR SEMAINE) ===== */
   const wmo = wb.addWorksheet(hebdo ? 'PAR SEMAINE' : 'PAR MOIS', { views: [{ state: 'frozen', ySplit: 1, xSplit: 1 }] });
   type MRow = { inspections: number; machines: Set<string>; conformes: number; total: number; open: number; critical: number; sev: number; cats: Map<string, number> };
   const months = new Map<string, MRow>();
@@ -379,22 +361,24 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
     dataBar(wmo, 5, 2, moEnd - 1, 'FFF59E0B', 1);
   }
 
-  /* ===== 7. INSPECTIONS ===== */
+  /* ===== 6. INSPECTIONS ===== */
   const wi = wb.addWorksheet('INSPECTIONS', { views: [{ state: 'frozen', ySplit: 1 }] });
   const devCount = new Map<string, number>();
   input.deviations.forEach((d) => devCount.set(d.inspectionId, (devCount.get(d.inspectionId) ?? 0) + 1));
   const insps = [...stats.insps].sort((a, b) => a.date.localeCompare(b.date) || a.machineName.localeCompare(b.machineName));
-  const iEnd = writeTable(wi, [
-    { header: 'ID inspection', key: 'ref', width: 18 }, { header: dateName, key: 'date', width: 12, fmt: 'dd/mm/yyyy' }, { header: groupName, key: 'mois', width: 17 }, postCol,
-    { header: 'Machine', key: 'machine', width: 26 }, { header: 'Zone', key: 'zoneName', width: 16 }, { header: 'Opérateur', key: 'operatorName', width: 22 },
+  const iCols: Col[] = [
+    { header: 'ID inspection', key: 'ref', width: 18 }, { header: dateName, key: 'date', width: 12, fmt: 'dd/mm/yyyy' }, { header: groupName, key: 'mois', width: 17 }, ...enteredCol,
+    { header: 'Machine', key: 'machine', width: 26 }, { header: 'Zone', key: 'zoneName', width: 16 },
     { header: "Statut d'inspection", key: 'st', width: 18 }, { header: "Nombre d'écarts", key: 'n', width: 14 },
-    { header: 'Participants à la tour', key: 'participantsTxt', width: 40 }
-  ], insps.map((i) => ({
+    { header: 'Participants', key: 'participantsTxt', width: 40 }
+  ];
+  const iSt = colLetter(iCols.findIndex((c) => c.key === 'st') + 1);
+  const iEnd = writeTable(wi, iCols, insps.map((i) => ({
     ...i, date: xlDate(i.date), entered: xlDate(enteredOn(i)), mois: groupKey(i.date), machine: i.machineCode ? `${i.machineCode} – ${i.machineName}` : i.machineName,
     st: i.status === 'conforme' ? 'Conforme' : i.status === 'ecarts' ? 'Avec écarts' : 'En cours', n: devCount.get(i.id) ?? 0,
     participantsTxt: (i.participants ?? []).join(', ')
   })));
-  if (insps.length) wi.addConditionalFormatting({ ref: `H2:H${iEnd - 1}`, rules: [
+  if (insps.length) wi.addConditionalFormatting({ ref: `${iSt}2:${iSt}${iEnd - 1}`, rules: [
     { type: 'containsText', operator: 'containsText', text: 'Conforme', priority: 1, style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFDCFCE7' } } } } as any,
     { type: 'containsText', operator: 'containsText', text: 'Avec écarts', priority: 2, style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFEF3C7' } } } } as any
   ] });
@@ -404,6 +388,5 @@ export async function buildWorkbook(input: ExportInput, filters: Filters, scopeL
 
   const buf = await wb.xlsx.writeBuffer();
   const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  // Nom du fichier : date du jour, mois ou semaine exportés (ex. IMACAB_Gemba_Walk_Hebdo_2026-S52.xlsx)
-  return { blob, filename: `IMACAB_Gemba_Walk_${fileStamp(filters, todayStr, opts.kind)}.xlsx`, stats };
+  return { blob, filename: `${reportFile(filters, todayStr, opts.kind)}.xlsx`, stats };
 }

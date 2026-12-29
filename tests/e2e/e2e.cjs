@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const ExcelJS = require(path.join(__dirname, '../../node_modules/exceljs'));
 const JSZip = require(path.join(__dirname, '../../node_modules/jszip'));
-const URL = process.argv[2] || 'http://localhost:4173/tour-de-ligne/';
+const URL = process.argv[2];
 const OUT = path.join(__dirname, 'output'); fs.mkdirSync(OUT, { recursive: true });
 const results = [];
 const vis = (loc, timeout = 5000) => loc.first().waitFor({ state: 'visible', timeout }).then(() => true).catch(() => false);
@@ -48,14 +48,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await page.locator('textarea').fill('EXT-01 ; Extrudeuse 1 ; Extrudeuse\nEXT-02 ; Extrudeuse 2 ; Extrudeuse\nTOR-01 ; Torsadeuse 1 ; Torsadeuse\nGAI-01 ; Gaineuse 1 ; Gaineuse');
   await page.getByRole('button', { name: 'Importer la liste' }).click();
   await shot('02-setup-machines');
-  await page.getByTestId('setup-next').click();
-  const opsRows = [['Ali Benali', 'M001', 'Extrudeuse 1'], ['Sara Idrissi', 'M002', 'Gaineuse 1'], ['Karim Alaoui', 'M003', 'Torsadeuse 1']];
-  for (let i = 0; i < opsRows.length; i++) {
-    if (i > 0) await page.getByRole('button', { name: 'Ajouter un opérateur' }).click();
-    await page.getByLabel('Nom opérateur').nth(i).fill(opsRows[i][0]);
-    await page.getByLabel('Matricule').nth(i).fill(opsRows[i][1]);
-    await page.getByLabel('Machine habituelle').nth(i).selectOption({ label: opsRows[i][2] });
-  }
+  ok('Assistant : deux étapes, sans opérateurs', !(await page.getByText(/op[ée]rateur/i).count()));
   await page.getByTestId('setup-finish').click();
   await page.waitForURL(/#\/tour/);
   await page.getByTestId('machine-card').first().waitFor();
@@ -76,24 +69,17 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   ok('Modification machine', await vis(page.getByText('Armure 1 bis')));
   await shot('03-machines');
 
-  // --- Opérateurs : ajout
-  await page.goto(URL + '#/operateurs');
-  await page.getByTestId('add-operator').click();
-  await page.getByTestId('operator-name').fill('Youssef Tazi');
-  await page.getByTestId('operator-matricule').fill('M004');
-  await page.getByTestId('operator-machines').getByRole('button', { name: 'ARM-01 – Armure 1 bis' }).click();
-  await page.getByTestId('operator-machines').getByRole('button', { name: 'EXT-02 – Extrudeuse 2' }).click();
-  await page.getByTestId('operator-save').click();
-  ok('Ajout opérateur', await vis(page.getByText('Youssef Tazi')));
-
-  // --- Tour de ligne
+  // --- Suivi journalier
   await page.goto(URL + '#/tour');
-  await page.getByTestId('tour-shift').getByRole('button', { name: 'Matin' }).click();
+  ok('Suivi journalier : ni poste ni opérateur', await vis(page.getByRole('heading', { name: 'Suivi journalier' })) && !(await page.getByTestId('tour-shift').count()) && !/op[ée]rateur|matin|nuit/i.test(await page.locator('main').textContent()));
   // Participants : saisis avant la première machine
   await page.getByTestId('participants-edit').click();
   await page.getByTestId('participant-input').fill('A. Chef – Production, B. Maint – Maintenance');
+  await page.evaluate(() => { const seq = (window.__seq = []); const f = () => { const n = document.querySelectorAll('[data-testid=participant-list] button').length; if (seq.at(-1) !== n) seq.push(n); }; f(); new MutationObserver(f).observe(document.body, { childList: true, subtree: true }); });
   await page.getByTestId('participant-add').click();
   ok('Participants : deux personnes ajoutées d’un coup', await vis(page.getByTestId('participant-list').getByText('B. Maint – Maintenance')) && (await page.getByTestId('participant-list').getByRole('button').count()) === 2);
+  await page.waitForTimeout(600);
+  { const seq = await page.evaluate(() => window.__seq); ok('Participants : la liste ne disparaît pas pendant l’envoi au serveur', JSON.stringify(seq) === '[0,2]', JSON.stringify(seq)); }
   await page.getByTestId('participant-input').fill('C. Oubli');
   await page.getByTestId('participants-done').click();
   await page.getByText('Participants (3)').waitFor({ timeout: 5000 }).catch(() => undefined);
@@ -105,8 +91,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await page.getByText('Participants (2)').waitFor({ timeout: 5000 }).catch(() => undefined);
   await shot('04-tour-empty');
   await page.getByTestId('machine-card').filter({ hasText: 'Extrudeuse 1' }).click();
-  ok('Opérateur pré-sélectionné depuis l’affectation', await vis(page.getByText('Sélectionné : Ali Benali')));
-  ok('Opérateurs de la machine en boutons', await vis(page.getByTestId('sheet-operator-buttons').getByRole('button', { name: /Ali Benali/ })));
+  ok('Fiche machine : aucun opérateur à choisir', await vis(page.getByTestId('add-deviation')) && !/op[ée]rateur/i.test(await page.getByRole('dialog').textContent()));
   await page.getByTestId('add-deviation').click();
   await page.getByTestId('dev-status').waitFor();
   const stOpts = await page.getByTestId('dev-status').getByRole('button').allTextContents();
@@ -147,15 +132,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   ok('Suppression écart après confirmation', (await page.getByTestId('deviation-card').count()) === 2);
   await closeModal();
 
-  // Gaineuse : changement d'opérateur pour cette inspection
   await page.getByTestId('machine-card').filter({ hasText: 'Gaineuse 1' }).click();
-  await page.getByTestId('sheet-operator').selectOption({ label: 'Karim Alaoui (M003)' });
-  ok('Plusieurs opérateurs : l’affecté + un remplaçant', await vis(page.getByText('2 sélectionnés : Sara Idrissi, Karim Alaoui')));
-  // appuis rapides : ajouter puis retirer un troisième opérateur, le dernier choix est gardé
-  await page.getByTestId('sheet-operator').selectOption({ label: 'Youssef Tazi (M004)' });
-  ok('Trois opérateurs en même temps', await vis(page.getByText('3 sélectionnés : Sara Idrissi, Karim Alaoui, Youssef Tazi')));
-  await shot('06b-plusieurs-operateurs');
-  await page.getByTestId('sheet-operator-extra').getByRole('button', { name: 'Retirer Youssef Tazi' }).click();
   await page.getByTestId('add-deviation').click();
   await page.getByTestId('dev-categories').getByRole('button', { name: 'Déchets' }).click();
   await page.getByTestId('dev-templates').getByRole('button', { name: 'Perte matière' }).click();
@@ -171,17 +148,11 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   ok('Compteur écarts tour = 3', (await page.getByTestId('tour-devcount').textContent()) === '3');
   ok('Carte conforme', (await page.getByTestId('machine-card').filter({ hasText: 'Torsadeuse 1' }).getAttribute('data-state')) === 'ok');
   ok('Carte critique', (await page.getByTestId('machine-card').filter({ hasText: 'Extrudeuse 1' }).getAttribute('data-state')) === 'crit');
-  const sara = await page.evaluate(async () => {
-    const r = indexedDB.open('gemba-walk-online'); await new Promise((res) => (r.onsuccess = res));
-    const tx = r.result.transaction('operators'); const all = await new Promise((res) => { const q = tx.objectStore('operators').getAll(); q.onsuccess = () => res(q.result); });
-    return all.find((o) => o.name === 'Sara Idrissi').machineId !== null;
-  });
-  ok('Affectation permanente inchangée après changement ponctuel d’opérateur', sara);
   await shot('07-tour-progress');
 
   await page.getByTestId('finish-tour').click();
   await confirmOk();
-  ok('Résumé de fin de tour', await vis(page.getByText('Résumé de la Tour de Ligne')));
+  ok('Résumé de fin de tour', await vis(page.getByText('Résumé du suivi journalier')));
   ok('Résumé : participants de la tour', (await page.getByTestId('summary-participants').textContent()).includes('A. Chef – Production, B. Maint – Maintenance'));
   await shot('08-summary');
   await closeModal();
@@ -207,9 +178,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await page.waitForTimeout(300);
   await page.getByTestId('pareto').screenshot({ path: path.join(OUT, '09d-pareto.png') });
   await page.getByTestId('machine-indicators').screenshot({ path: path.join(OUT, '09e-indicateurs.png') });
-  const opTxt = await page.getByTestId('operator-ranking').textContent();
-  ok('Écart compté pour les 2 opérateurs de la machine, total inchangé (3)', opTxt.includes('Sara Idrissi') && opTxt.includes('Karim Alaoui') && !opTxt.includes('Youssef Tazi') && (await page.getByTestId('kpi-total').textContent()) === '3');
-  ok('Classement opérateurs avec nombre d’inspections', opTxt.includes('Karim Alaoui') && opTxt.includes('inspection'), opTxt.slice(0, 120));
+  ok('Tableau de bord : aucun opérateur, écarts soldés affichés', !/op[ée]rateur/i.test(await page.locator('main').textContent()) && (await page.getByTestId('kpi-solved').textContent()) === '0');
   await shot('09-dashboard');
   await page.screenshot({ path: path.join(OUT, '09b-dashboard-full.png'), fullPage: true });
   await page.getByTestId('filters-toggle').click();
@@ -259,41 +228,37 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   ok('Formulaire : champ photo état après (statut Soldé)', await vis(page.getByTestId('dev-after-section')) && await vis(page.getByTestId('dev-after-section').getByAltText('Photo état après')));
   await closeModal();
 
-  // --- Détail opérateur
-  await page.goto(URL + '#/operateurs');
-  await page.getByText('Ali Benali').click();
-  const share = await page.getByTestId('op-share').textContent();
-  ok('Part opérateur Ali = 66,7 %', share.includes('66,7'), share);
-  await shot('11-operator-detail');
+  // --- Détail machine
+  await page.goto(URL + '#/operateurs'); await page.getByTestId('kpi-total').waitFor(); ok('Ancienne page Opérateurs : retour à l’accueil', /#\/$/.test(page.url()));
   await page.goto(URL + '#/machines');
   await page.getByText('Gaineuse 1').first().click();
-  ok('Détail machine : opérateur de l’inspection', await vis(page.getByText('Karim Alaoui').first()));
+  ok('Détail machine : historique sans opérateur', await vis(page.getByText('Historique des inspections')) && !/op[ée]rateur/i.test(await page.locator('main').textContent()));
   await shot('12-machine-detail');
 
   // --- Export Excel
   await page.goto(URL + '#/export');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-excel').click()]);
   const xlsx = path.join(OUT, dl.suggestedFilename()); await dl.saveAs(xlsx);
-  ok('Nom de fichier Excel', /^IMACAB_Gemba_Walk_\d{4}-\d{2}-\d{2}\.xlsx$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+  ok('Nom de fichier Excel', /^IMACAB_Suivi_journalier_\d{4}-\d{2}-\d{2}\.xlsx$/.test(dl.suggestedFilename()), dl.suggestedFilename());
   const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(xlsx);
   const names = wb.worksheets.map((w) => w.name);
-  ok('7 feuilles', JSON.stringify(names) === JSON.stringify(['DASHBOARD', 'ECARTS', 'MACHINES', 'OPERATEURS', 'STATISTIQUES', 'PAR MOIS', 'INSPECTIONS']), names.join(','));
+  ok('6 feuilles, sans OPERATEURS', JSON.stringify(names) === JSON.stringify(['DASHBOARD', 'ECARTS', 'MACHINES', 'STATISTIQUES', 'PAR MOIS', 'INSPECTIONS']), names.join(','));
   const ec = wb.getWorksheet('ECARTS');
   ok('ECARTS : 3 lignes + entête', ec.actualRowCount === 4);
   ok('ECARTS : entête figée + filtre', ec.views[0].state === 'frozen' && !!ec.autoFilter);
-  ok('ECARTS : colonnes « Mois » et « Image écart »', ec.getCell('C1').value === 'Mois' && /^\d{4}-\d{2} \S+$/.test(ec.getCell('C2').value) && ec.getCell('Q1').value === 'Image écart', String(ec.getCell('C2').value));
+  ok('ECARTS : colonnes « Mois » et « Image écart »', ec.getCell('C1').value === 'Mois' && /^\d{4}-\d{2} \S+$/.test(ec.getCell('C2').value) && ec.getCell('O1').value === 'Image écart', String(ec.getCell('C2').value));
   const pm = wb.getWorksheet('PAR MOIS');
   ok('PAR MOIS : 1 mois, 3 écarts, 3 inspections', pm.getCell('A2').value === ec.getCell('C2').value && pm.getCell('E2').value === 3 && pm.getCell('B2').value === 3 && pm.getCell('A3').value === 'TOTAL');
-  { const wi = wb.getWorksheet('INSPECTIONS'); const c = wi.getRow(1).values.indexOf('Participants à la tour');
+  { const wi = wb.getWorksheet('INSPECTIONS'); const c = wi.getRow(1).values.indexOf('Participants');
     ok('INSPECTIONS : participants sur chaque fiche de la tour', c > 0 && [2, 3, 4].every((r) => wi.getRow(r).getCell(c).value === 'A. Chef – Production, B. Maint – Maintenance'), `col=${c}`); }
   ok('INSPECTIONS : colonne « Mois »', wb.getWorksheet('INSPECTIONS').getCell('C1').value === 'Mois');
   const ecImgs = ec.getImages();
-  const diamRow = ec.getRows(2, 3).find((r) => String(r.getCell(10).value).includes('diamètre')).number;
+  const diamRow = ec.getRows(2, 3).find((r) => String(r.getCell(8).value).includes('diamètre')).number;
   const imgAt = (col) => ecImgs.find((im) => Math.floor(im.range.tl.nativeCol) === col);
-  ok('ECARTS : les 2 opérateurs dans la colonne Opérateur', ec.getRows(2, 3).some((r) => r.values.includes('Sara Idrissi, Karim Alaoui')));
-  ok('ECARTS : colonne « Image après »', ec.getCell('R1').value === 'Image après');
-  ok('ECARTS : photo avant + photo après sur la ligne de l’écart', ecImgs.length === 2 && imgAt(16) && imgAt(17) && Math.floor(imgAt(16).range.tl.nativeRow) === diamRow - 1 && Math.floor(imgAt(17).range.tl.nativeRow) === diamRow - 1, `images=${ecImgs.length}`);
-  ok('ECARTS : écart soldé = Soldé', ec.getRow(diamRow).getCell(13).value === 'Soldé' && !ec.getRow(diamRow).getCell(18).value);
+  ok('ECARTS : ni poste ni opérateur', !ec.getRow(1).values.some((v) => /poste|op[ée]rateur/i.test(String(v))));
+  ok('ECARTS : colonne « Image après »', ec.getCell('P1').value === 'Image après');
+  ok('ECARTS : photo avant + photo après sur la ligne de l’écart', ecImgs.length === 2 && imgAt(14) && imgAt(15) && Math.floor(imgAt(14).range.tl.nativeRow) === diamRow - 1 && Math.floor(imgAt(15).range.tl.nativeRow) === diamRow - 1, `images=${ecImgs.length}`);
+  ok('ECARTS : écart soldé = Soldé', ec.getRow(diamRow).getCell(11).value === 'Soldé' && !ec.getRow(diamRow).getCell(16).value);
   ok('DASHBOARD : logo IMACAB', wb.getWorksheet('DASHBOARD').getImages().length >= 2);
   ok('ECARTS : date au format date', ec.getCell('B2').value instanceof Date && ec.getCell('B2').numFmt === 'dd/mm/yyyy');
   const st = wb.getWorksheet('STATISTIQUES');
@@ -311,7 +276,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await page.waitForTimeout(500);
   await shot('13b-export-ppt');
   const [pdl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByTestId('export-ppt').click()]);
-  ok('Nom de fichier PowerPoint', /^IMACAB_Gemba_Walk_\d{4}-\d{2}-\d{2}\.pptx$/.test(pdl.suggestedFilename()), pdl.suggestedFilename());
+  ok('Nom de fichier PowerPoint', /^IMACAB_Suivi_journalier_\d{4}-\d{2}-\d{2}\.pptx$/.test(pdl.suggestedFilename()), pdl.suggestedFilename());
   const pptPath = path.join(OUT, pdl.suggestedFilename()); await pdl.saveAs(pptPath);
   const zip = await JSZip.loadAsync(fs.readFileSync(pptPath));
   const slideFiles = Object.keys(zip.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f)).sort((a, b) => parseInt(a.match(/\d+/)) - parseInt(b.match(/\d+/)));
@@ -319,7 +284,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   const txt = (i) => (slideTxt[i] || '').replace(/<[^>]+>/g, ' ');
   const find = (t) => slideTxt.findIndex((x, i) => txt(i).includes(t));
   ok('PPT : 8 diapositives (couverture, synthèse, indicateurs, 3 Pareto, à solder, avant/après)', slideFiles.length === 8, `slides=${slideFiles.length}`);
-  ok('PPT : couverture avec les participants', txt(0).includes('Rapport Gemba Walk') && txt(0).includes('Participants : ') && txt(0).includes('B. Maint – Maintenance'));
+  ok('PPT : couverture avec les participants', txt(0).includes('Rapport Suivi journalier') && !/op[ée]rateur|matin/i.test(slideTxt.join(' ').replace(/<[^>]+>/g, ' ')) && txt(0).includes('Participants : ') && txt(0).includes('B. Maint – Maintenance'));
   ok('PPT : synthèse + points clés', txt(1).includes('Synthèse de la période') && txt(1).includes('Points clés') && txt(1).includes('3 écart(s) relevé(s)'));
   const iInd = find('Indicateurs par machine');
   ok('PPT : indicateurs par machine (toutes les machines, même sans écart)', iInd === 2 && txt(iInd).includes('Extrudeuse 2') && txt(iInd).includes('Armure 1 bis') && txt(iInd).includes('% soldés'));
@@ -341,7 +306,7 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   const [bk] = await Promise.all([page.waitForEvent('download'), page.getByTestId('backup-export').click()]);
   const bkPath = path.join(OUT, bk.suggestedFilename()); await bk.saveAs(bkPath);
   const bj = JSON.parse(fs.readFileSync(bkPath, 'utf8'));
-  ok('Sauvegarde JSON complète', bj.app === 'tour-de-ligne' && bj.data.machines.length === 5 && bj.data.deviations.length === 3 && bj.data.photos.length === 2 && bj.data.operators.length === 4,
+  ok('Sauvegarde JSON complète', bj.app === 'tour-de-ligne' && bj.data.machines.length === 5 && bj.data.deviations.length === 3 && bj.data.photos.length === 2,
     `machines=${bj.data.machines.length} écarts=${bj.data.deviations.length} photos=${bj.data.photos.length}`);
   // Fichier invalide refusé
   const bad = path.join(OUT, 'bad.json'); fs.writeFileSync(bad, '{"foo":1}');
@@ -376,37 +341,17 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await page.getByTestId('open-import').click();
   await page.getByTestId('import-file').setInputFiles(baseXlsx);
   await page.getByTestId('import-preview').waitFor();
-  ok('Import Excel : aperçu (1 zone, 2 machines, 3 opérateurs)', (await page.getByTestId('import-Zones').textContent()) === '1' && (await page.getByTestId('import-Machines').textContent()) === '2' && (await page.getByTestId('import-Opérateurs').textContent()) === '3');
+  ok('Import Excel : aperçu (1 zone, 2 machines, aucun opérateur)', (await page.getByTestId('import-Zones').textContent()) === '1' && (await page.getByTestId('import-Machines').textContent()) === '2' && !(await page.getByTestId('import-Opérateurs').count()));
   await page.getByTestId('import-confirm').click();
   await page.waitForTimeout(400);
   await page.goto(URL + '#/tour');
   await page.getByTestId('machine-card').filter({ hasText: 'TREF-B' }).waitFor();
-  ok('Import Excel : machines dans la tour', (await page.getByTestId('machine-card').count()) === 7);
-  await page.getByTestId('machine-card').filter({ hasText: 'TREF-B' }).click();
-  ok('Import Excel : opérateurs de la machine proposés', (await page.getByTestId('sheet-operator-buttons').getByRole('button').count()) === 2);
-  await page.getByTestId('sheet-operator-buttons').getByRole('button', { name: /TEST\. TROIS/ }).click();
-  ok('Sélection opérateur en un clic', await vis(page.getByText('Sélectionné : TEST. TROIS')));
-  await page.getByTestId('sheet-operator-buttons').getByRole('button', { name: /TEST\. UN/ }).click();
-  ok('Deuxième opérateur ajouté d’un appui', await vis(page.getByText('2 sélectionnés : TEST. TROIS, TEST. UN')) && (await page.getByTestId('sheet-operator-buttons').locator('[aria-pressed=true]').count()) === 2);
-  await shot('12b-operator-buttons');
-  await closeModal();
-  await page.goto(URL + '#/operateurs');
-  ok('Opérateur multi-machines', await vis(page.getByText('TREF-A, TREF-B')));
-  // Liste des machines sur téléphone : nombre d'opérateurs (les noms sont dans la fiche machine), pas de défilement de côté
-  { const o = path.join(OUT, 'long.xlsx'); const w = new ExcelJS.Workbook(); const sh = w.addWorksheet('Base');
-    sh.addRow(['Zone', 'Machine', 'Matricule', 'Nom']);
-    for (let i = 0; i < 9; i++) sh.addRow(['Tréfilage', 'TREF-A', 9100 + i, `OPERATEUR AVEC UN NOM TRES LONG ${i}`]);
-    await w.xlsx.writeFile(o);
-    await page.goto(URL + '#/parametres'); await page.getByTestId('open-import').click();
-    await page.getByTestId('import-file').setInputFiles(o); await page.getByTestId('import-preview').waitFor();
-    await page.getByTestId('import-confirm').click(); await page.waitForTimeout(500); }
+  ok('Import Excel : machines dans le suivi', (await page.getByTestId('machine-card').count()) === 7);
+  { const noms = await page.evaluate(async () => { const o = indexedDB.open('gemba-walk-online'); await new Promise((res) => (o.onsuccess = res)); return new Promise((res) => { const q = o.result.transaction('operators').objectStore('operators').count(); q.onsuccess = () => res(q.result); }); });
+    ok('Import Excel : aucun nom enregistré', noms === 0, `operateurs=${noms}`); }
   await page.goto(URL + '#/machines'); await page.getByTestId('machine-list').waitFor();
-  const trefA = await page.locator('.card', { hasText: 'TREF-A' }).getByTestId('machine-ops-count').textContent();
-  ok('Machines : nombre d’opérateurs au lieu des noms', /^1[01] opérateurs/.test(trefA), trefA);
   ok('Machines : pas de défilement de côté sur téléphone', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await page.screenshot({ path: path.join(OUT, '12c-machines-mobile.png') });
-  await page.goto(URL + '#/operateurs'); await page.getByTestId('operator-list').waitFor();
-  ok('Opérateurs : pas de défilement de côté sur téléphone', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await page.goto(URL + '#/');
   await page.getByTestId('kpi-total').waitFor();
 
@@ -464,22 +409,23 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   await A1.p.goto(URL + '#/tour'); await A1.p.getByTestId('machine-card').first().waitFor();
   const a1cards = await A1.p.getByTestId('machine-card').allTextContents();
   ok('Agent Extrusion : seulement les machines de sa zone (4)', a1cards.length === 4 && !a1cards.some((t) => /Armure|TREF/.test(t)), `machines=${a1cards.length}`);
-  await A1.p.getByTestId('tour-shift').getByRole('button', { name: 'Matin' }).click();
-  ok('Agent de la zone : voit les participants de la tour', await vis(A1.p.getByTestId('participants-names').getByText('A. Chef – Production')));
+  ok('Agent de la zone : voit les participants du jour', await vis(A1.p.getByTestId('participants-names').getByText('A. Chef – Production')));
   await A1.p.getByTestId('participants-edit').click();
   await A1.p.getByTestId('participant-known').getByRole('button', { name: 'Agent Un' }).click();
   await A1.p.getByTestId('participants-done').click();
-  await page.goto(URL + '#/tour'); await page.getByTestId('tour-shift').getByRole('button', { name: 'Matin' }).click();
+  await page.goto(URL + '#/tour');
   ok('Administrateur : participant ajouté par l’agent reçu en direct', await vis(page.getByTestId('participants-names').getByText('Agent Un'), 15000));
-  // Autre poste : reprendre la dernière tour
-  await A1.p.getByTestId('tour-shift').getByRole('button', { name: 'Nuit' }).click();
-  await A1.p.getByTestId('participants-edit').click();
-  await A1.p.getByTestId('participants-last').click();
-  ok('Reprendre les participants de la dernière tour', await vis(A1.p.getByText('Présents (3)')));
-  for (const n of ['A. Chef – Production', 'B. Maint – Maintenance', 'Agent Un']) await A1.p.getByRole('button', { name: 'Retirer ' + n }).click();
-  await A1.p.getByTestId('participants-done').click();
-  await A1.p.getByTestId('tour-shift').getByRole('button', { name: 'Matin' }).click();
-  ok('Un poste ne change pas l’autre', await vis(A1.p.getByText('Participants (3)')));
+  // Un autre jour : liste séparée, puis reprise de la dernière liste
+  const jour = await A1.p.getByTestId('tour-date').inputValue(); const hier = new Date(Date.parse(jour + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
+  await A1.p.getByTestId('tour-date').fill(hier);
+  ok('Un autre jour : liste vide', await vis(A1.p.getByText('Qui participe avec vous ?')));
+  await A1.p.getByTestId('participants-edit').click(); await A1.p.getByTestId('participant-input').fill('D. Hier'); await A1.p.getByTestId('participants-done').click();
+  await A1.p.getByTestId('machine-card').filter({ hasText: 'Extrudeuse 2' }).click(); await A1.p.getByTestId('mark-compliant').click(); await A1.p.waitForTimeout(400);
+  await A1.p.getByTestId('tour-date').fill(jour);
+  ok('Un jour ne change pas l’autre', await vis(A1.p.getByText('Participants (3)')));
+  await A1.p.getByTestId('participants-edit').click(); await A1.p.getByTestId('participants-last').click();
+  ok('Reprendre la dernière liste de participants', await vis(A1.p.getByText('Présents (4)')));
+  await A1.p.getByRole('button', { name: 'Retirer D. Hier' }).click(); await A1.p.getByTestId('participants-done').click(); await A1.p.getByText('Participants (3)').waitFor();
   await A1.p.screenshot({ path: path.join(OUT, '19-agent-tour.png') });
   ok('Agent Extrusion : écarts de sa zone (4)', (await histCount(A1.p)) === 4);
   await A1.p.goto(URL + '#/'); await A1.p.getByTestId('dash-scope').waitFor();
@@ -487,28 +433,6 @@ const ok = (name, cond, extra = '') => { results.push({ name, pass: !!cond, extr
   ok('Tableau de bord agent : indicateurs de ses 4 machines', (await A1.p.getByTestId('mi-row').count()) === 4);
   ok('Tableau de bord agent : Pareto de sa zone', await vis(A1.p.getByTestId('pareto-chart').locator('svg')));
   await A1.p.screenshot({ path: path.join(OUT, '19b-agent-dashboard.png'), fullPage: true });
-  // Opérateurs : l'agent gère ceux de sa zone
-  await A1.p.goto(URL + '#/operateurs');
-  ok('Agent : peut ajouter un opérateur', await vis(A1.p.getByTestId('add-operator')));
-  const youssef = A1.p.locator('.card', { hasText: 'Youssef Tazi' });
-  ok('Agent : opérateur d’une autre zone non modifiable', await vis(youssef) && (await youssef.getByRole('button', { name: 'Modifier' }).count()) === 0);
-  await A1.p.goto(URL + '#/machines');
-  await A1.p.getByText('Extrudeuse 2').first().click();
-  await A1.p.getByTestId('machine-operators').waitFor();
-  await A1.p.getByTestId('mo-new').click();
-  await A1.p.getByTestId('operator-name').fill('Hamid Agent');
-  await A1.p.getByTestId('operator-save').click();
-  ok('Agent : nouvel opérateur créé et affecté à la machine', await vis(A1.p.getByTestId('mo-row').filter({ hasText: 'Hamid Agent' })));
-  await A1.p.getByTestId('mo-assign').selectOption({ label: 'Ali Benali (M001)' });
-  ok('Agent : opérateur existant affecté à la machine', await vis(A1.p.getByTestId('mo-row').filter({ hasText: 'Ali Benali' })));
-  await A1.p.screenshot({ path: path.join(OUT, '19c-agent-operateurs-machine.png') });
-  await A1.p.getByRole('button', { name: 'Retirer Ali Benali' }).click();
-  await A1.p.getByTestId('confirm-ok').click();
-  await A1.p.waitForTimeout(400);
-  ok('Agent : opérateur retiré de la machine', (await A1.p.getByTestId('mo-row').filter({ hasText: 'Ali Benali' }).count()) === 0 && (await A1.p.getByTestId('mo-row').filter({ hasText: 'Youssef Tazi' }).count()) === 1);
-  ok('Agent : modifications des opérateurs acceptées par le serveur', await A1.p.waitForSelector('header [data-testid=sync-badge][data-pending="0"]', { state: 'attached', timeout: 15000 }).then(() => true).catch(() => false) && !(await vis(A1.p.getByText('refusée'), 1000)));
-  await page.goto(URL + '#/operateurs');
-  ok('Administrateur : voit l’opérateur ajouté par l’agent', await vis(page.getByText('Hamid Agent'), 15000));
   await histCount(A1.p);
   await A1.p.getByTestId('deviation-card').filter({ hasText: 'Sol sale – huile au sol' }).click();
   await A1.p.getByTestId('dev-resolve').waitFor();

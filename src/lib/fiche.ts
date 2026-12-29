@@ -76,7 +76,7 @@ export function fillFiche(xml: string, c: Constat, photos: FichePhoto[] = []): s
   const v: Record<string, string> = {
     date: frDate(c.date), heure: c.time || dots(4), ref: c.ref,
     article: c.article || dots(12), lot: c.lot || dots(9), contenaire: c.contenaire || dots(4), quantite: nb(c.quantite, 4),
-    machine: c.machineCode ? `${c.machineCode} – ${c.machineName}` : c.machineName, operateur: c.operatorNames.join(', ') || dots(15),
+    machine: c.machineCode ? `${c.machineCode} – ${c.machineName}` : c.machineName,
     ...Object.fromEntries([0, 1, 2].flatMap((i) => [[`num${i}`, c.posNum[i] ?? ''], [`spec${i}`, c.posSpec[i] ?? '']])),
     ...Object.fromEntries([...WASTE_TYPES, OTHER_TYPE].map((t, i) => [`t${i}`, box(c.types.includes(t))])),
     autre: c.types.includes(OTHER_TYPE) && c.typeAutre ? `: ${c.typeAutre}` : `: ${dots(8)}`,

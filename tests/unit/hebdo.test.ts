@@ -3,9 +3,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import ExcelJS from 'exceljs';
 import { db, onLocalChange } from '../../src/db';
 import { resetAllData } from '../../src/lib/backup';
-import { enteredOn, HEBDO, isoWeek, mondayOf, ofKind, weekKey, weekLabel, weekOptions, whenText } from '../../src/lib/hebdo';
+import { DAY, enteredOn, HEBDO, isoWeek, mondayOf, ofKind, weekKey, weekLabel, weekOptions, whenText } from '../../src/lib/hebdo';
 import { addParticipants, getOrCreateInspection, markCompliant, resolveDeviation, saveDeviation } from '../../src/lib/repo';
-import { computeStats, describeRange, EMPTY_FILTERS, fileStamp, reportTitle, resolveRange } from '../../src/lib/stats';
+import { computeStats, describeRange, EMPTY_FILTERS, reportFile, reportTitle, resolveRange } from '../../src/lib/stats';
 import { buildWorkbook } from '../../src/lib/excel';
 import type { Machine } from '../../src/types';
 
@@ -13,7 +13,6 @@ const zone = { id: 'z1', name: 'Extrusion', createdAt: '' };
 const M = (id: string, name: string): Machine => ({ id, code: id.toUpperCase(), name, zoneId: 'z1', type: '', description: '', active: true, createdAt: '' });
 const m1 = M('m1', 'Extrudeuse 1'), m2 = M('m2', 'Extrudeuse 2');
 const cat = { id: 'c5s', key: '5s' as const, name: '5S', color: '#1d64c9', order: 1, active: true, templates: [] };
-const matin = { id: 'matin', name: 'Matin', start: '06:00' };
 const dev = (title: string, severity = '50') => ({ categoryId: 'c5s', title, description: '', severity: severity as any, status: 'en_cours' as const, correctiveAction: '', responsible: '', resolutionDate: '', time: '10:15' });
 
 beforeEach(async () => {
@@ -41,32 +40,32 @@ describe('semaines', () => {
     const f = { ...EMPTY_FILTERS, period: 'weekpick' as const };
     expect(resolveRange(f, '2026-12-23')).toEqual({ from: '2026-12-21', to: '2026-12-27' });
     expect(describeRange({ ...f, week: '2026-12-14' }, '2026-12-23')).toBe('Semaine 51 (14/12 → 20/12/2026)');
-    expect([fileStamp(f, '2026-12-23', 'hebdo'), fileStamp({ ...EMPTY_FILTERS, period: 'monthpick', month: '2026-11' }, '2026-12-23', 'hebdo'), fileStamp({ ...EMPTY_FILTERS, period: 'all' }, '2026-12-23', 'hebdo'),
-      fileStamp({ ...EMPTY_FILTERS, period: 'monthpick', month: '2026-11' }, '2026-12-23'), fileStamp({ ...EMPTY_FILTERS, period: 'custom', from: '2026-12-01' }, '2026-12-23')])
-      .toEqual(['Semaine_52_2026', 'Semaines_2026-11', 'Semaines_2026-12-23', '2026-11', '2026-12-23']);
+    expect([reportFile(f, '2026-12-23', 'hebdo'), reportFile({ ...EMPTY_FILTERS, period: 'monthpick', month: '2026-11' }, '2026-12-23', 'hebdo'), reportFile({ ...EMPTY_FILTERS, period: 'all' }, '2026-12-23', 'hebdo'),
+      reportFile({ ...EMPTY_FILTERS, period: 'monthpick', month: '2026-11' }, '2026-12-23'), reportFile({ ...EMPTY_FILTERS, period: 'custom', from: '2026-12-01' }, '2026-12-23')])
+      .toEqual(['IMACAB_Gemba_Walk_Semaine_52_2026', 'IMACAB_Gemba_Walk_Semaines_2026-11', 'IMACAB_Gemba_Walk_Semaines_2026-12-23', 'IMACAB_Suivi_journalier_2026-11', 'IMACAB_Suivi_journalier_2026-12-23']);
     expect([reportTitle(f, '2026-12-23', 'hebdo'), reportTitle({ ...f, week: '2027-01-04' }, '2027-01-05', 'hebdo'), reportTitle({ ...EMPTY_FILTERS, period: 'monthpick', month: '2026-11' }, '2026-12-23', 'hebdo'), reportTitle({ ...EMPTY_FILTERS, period: 'all' }, '2026-12-23', 'hebdo'), reportTitle(f, '2026-12-23')])
-      .toEqual(['Rapport Gemba Walk – Semaine 52', 'Rapport Gemba Walk – Semaine 1', 'Rapport Gemba Walk – Semaines de Novembre 2026', 'Rapport Gemba Walk – Toutes les semaines', 'Rapport Gemba Walk']);
+      .toEqual(['Rapport Gemba Walk – Semaine 52', 'Rapport Gemba Walk – Semaine 1', 'Rapport Gemba Walk – Semaines de Novembre 2026', 'Rapport Gemba Walk – Toutes les semaines', 'Rapport Suivi journalier']);
   });
 });
 
 async function seed() {
   const w = mondayOf('2026-12-23');
-  const day = await getOrCreateInspection('2026-12-21', matin, m1, null); await saveDeviation(day, dev('Sol sale'));   // tour journalière du lundi
+  const day = await getOrCreateInspection('2026-12-21', DAY, m1); await saveDeviation(day, dev('Sol sale'));   // tour journalière du lundi
   await addParticipants(w, HEBDO, ['A. Chef']);
-  const h1 = await getOrCreateInspection(w, HEBDO, m1, null); const id = await saveDeviation(h1, dev('Zone encombrée', '100'));
-  const h2 = await getOrCreateInspection(w, HEBDO, m2, null); await markCompliant(h2.id);
+  const h1 = await getOrCreateInspection(w, HEBDO, m1); const id = await saveDeviation(h1, dev('Zone encombrée', '100'));
+  const h2 = await getOrCreateInspection(w, HEBDO, m2); await markCompliant(h2.id);
   return { w, day, h1, h2, id };
 }
-const input = async (kind: 'jour' | 'hebdo') => ({ deviations: ofKind(await db.deviations.toArray(), kind), inspections: ofKind(await db.inspections.toArray(), kind), machines: [m1, m2], operators: [], categories: [cat], zones: [zone] });
+const input = async (kind: 'jour' | 'hebdo') => ({ deviations: ofKind(await db.deviations.toArray(), kind), inspections: ofKind(await db.inspections.toArray(), kind), machines: [m1, m2], categories: [cat], zones: [zone] });
 
 describe('tour hebdomadaire séparée de la journalière', () => {
   it('même machine, même lundi : deux fiches distinctes, références propres, une seule fiche par semaine', async () => {
     const { w, day, h1 } = await seed();
     expect(day.id).not.toBe(h1.id); expect(day.ref).toBe('INS-20261221-001'); expect(h1.ref).toBe('INS-2026S52-001');
-    expect((await getOrCreateInspection(w, HEBDO, m1, null)).id).toBe(h1.id);
+    expect((await getOrCreateInspection(w, HEBDO, m1)).id).toBe(h1.id);
     const d = (await db.deviations.toArray()).find((x) => x.shiftId === 'hebdo')!;
     expect(d.ref).toBe('EC-2026S52-001'); expect(d.date).toBe('2026-12-21'); expect(enteredOn(d)).toBe('2026-12-23');
-    expect(whenText(d)).toBe('Semaine 52 (21/12 → 27/12/2026)'); expect(whenText(day)).toBe('21/12/2026 · Matin');
+    expect(whenText(d)).toBe('Semaine 52 (21/12 → 27/12/2026)'); expect(whenText(day)).toBe('21/12/2026');
     expect((await db.inspections.get(h1.id))!.participants).toEqual(['A. Chef']); expect((await db.inspections.get(day.id))!.participants).toEqual([]);
   });
   it('chiffres : chaque tour ne compte que ses fiches', async () => {
@@ -86,17 +85,19 @@ describe('tour hebdomadaire séparée de la journalière', () => {
     const r = await buildWorkbook(await input('hebdo'), { ...EMPTY_FILTERS, period: 'weekpick' }, '', { kind: 'hebdo' });
     expect(r.filename).toBe('IMACAB_Gemba_Walk_Semaine_52_2026.xlsx');
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await r.blob.arrayBuffer());
-    expect(wb.worksheets.map((s) => s.name)).toEqual(['DASHBOARD', 'ECARTS', 'MACHINES', 'OPERATEURS', 'STATISTIQUES', 'PAR SEMAINE', 'INSPECTIONS']);
+    expect(wb.worksheets.map((s) => s.name)).toEqual(['DASHBOARD', 'ECARTS', 'MACHINES', 'STATISTIQUES', 'PAR SEMAINE', 'INSPECTIONS']);
     expect(wb.getWorksheet('DASHBOARD')!.getCell('B1').value).toBe('RAPPORT GEMBA WALK – SEMAINE 52'); expect(String(wb.getWorksheet('DASHBOARD')!.getCell('A2').value)).toContain('Semaine 52 (21/12 → 27/12/2026)');
     const e = wb.getWorksheet('ECARTS')!; expect(e.actualRowCount).toBe(2);
-    expect([e.getCell('B1').value, e.getCell('C1').value, e.getCell('C2').value, e.getCell('E1').value, (e.getCell('E2').value as Date).toISOString().slice(0, 10), e.getCell('J2').value]).toEqual(['Semaine du', 'Semaine', '2026-S52', 'Saisi le', '2026-12-23', 'Zone encombrée']);
+    expect([e.getCell('B1').value, e.getCell('C1').value, e.getCell('C2').value, e.getCell('E1').value, (e.getCell('E2').value as Date).toISOString().slice(0, 10), e.getCell('I2').value]).toEqual(['Semaine du', 'Semaine', '2026-S52', 'Saisi le', '2026-12-23', 'Zone encombrée']);
     const s = wb.getWorksheet('PAR SEMAINE')!; expect([s.getCell('A2').value, s.getCell('B2').value, s.getCell('E2').value]).toEqual(['2026-S52', 2, 1]);
   });
-  it('rapport Excel journalier : inchangé, sans la tour hebdomadaire', async () => {
+  it('rapport Excel du suivi journalier : sans le Gemba Walk, ni poste, ni opérateur', async () => {
     await seed();
     const r = await buildWorkbook(await input('jour'), { ...EMPTY_FILTERS, period: 'all' }, 'Toutes les données');
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await r.blob.arrayBuffer()); const e = wb.getWorksheet('ECARTS')!;
-    expect(r.filename).toBe('IMACAB_Gemba_Walk_2026-12-23.xlsx'); expect(wb.worksheets[5].name).toBe('PAR MOIS');
-    expect([e.actualRowCount, e.getCell('B1').value, e.getCell('C1').value, e.getCell('E1').value, e.getCell('E2').value, e.getCell('J2').value]).toEqual([2, 'Date', 'Mois', 'Poste', 'Matin', 'Sol sale']);
+    expect(r.filename).toBe('IMACAB_Suivi_journalier_2026-12-23.xlsx'); expect(wb.worksheets[4].name).toBe('PAR MOIS');
+    expect([e.actualRowCount, e.getCell('B1').value, e.getCell('C1').value, e.getCell('E1').value, e.getCell('H2').value]).toEqual([2, 'Date', 'Mois', 'Machine', 'Sol sale']);
+    const all = wb.worksheets.flatMap((w) => { const v: string[] = []; w.eachRow((row) => row.eachCell((c) => v.push(String(c.value)))); return v; }).join('|');
+    expect(all).not.toMatch(/op[ée]rateur|\bposte\b|matin|apr[èe]s-midi/i); expect(all).toContain('RAPPORT SUIVI JOURNALIER');
   });
 });

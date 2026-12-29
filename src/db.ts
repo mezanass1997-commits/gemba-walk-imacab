@@ -1,6 +1,6 @@
 import Dexie, { type Table, type Transaction } from 'dexie';
-import type { Zone, Machine, Operator, Category, Round, Inspection, Deviation, Photo, Setting, Shift, Constat } from './types';
-import { DEFAULT_SHIFTS, normalizeSeverity } from './lib/defaults';
+import type { Zone, Machine, Operator, Category, Round, Inspection, Deviation, Photo, Setting, Constat } from './types';
+import { normalizeSeverity } from './lib/defaults';
 
 /* ---------- Copie locale synchronisée avec Firebase ----------
    L'application lit et écrit dans cette base locale (rapide, utilisable hors réseau).
@@ -52,7 +52,7 @@ export class TdlDB extends Dexie {
     });
     // v3 : constats d'anomalie (déchets)
     this.version(3).stores({ constats: 'id, date, machineId, status' });
-    // Pas de données initiales ici : catégories et postes par défaut sont créés une seule fois
+    // Pas de données initiales ici : les catégories par défaut sont créées une seule fois
     // dans Firebase à la première installation, puis reçus par chaque appareil.
     for (const name of SYNCED_TABLES) {
       const table = this.table(name);
@@ -101,7 +101,6 @@ export async function getSetting<T>(key: string, fallback: T): Promise<T> {
 }
 export async function setSetting(key: string, value: unknown) { await db.settings.put({ key, value }); }
 
-export async function getShifts(): Promise<Shift[]> { return getSetting<Shift[]>('shifts', DEFAULT_SHIFTS); }
 
 /** Demande au navigateur de ne pas effacer les données (stockage persistant) */
 export async function requestPersistence(): Promise<boolean> {

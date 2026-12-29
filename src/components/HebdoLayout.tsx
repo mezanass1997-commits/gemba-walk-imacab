@@ -9,13 +9,13 @@ const TABS = [
   { to: '/hebdo/rapport', label: 'Rapport' }
 ];
 
-/** Espace de la tour hebdomadaire : saisie, indicateurs, écarts et rapport, séparés de la tour journalière */
+/** Espace GEMBA WALK (une fois par semaine) : saisie, indicateurs, écarts et rapport, séparés du suivi journalier */
 export default function HebdoLayout() {
   return (
     <div>
       <div className="rounded-2xl bg-teal-700 text-white p-3 mb-4" data-testid="hebdo-head">
-        <div className="flex items-center gap-2 font-extrabold text-lg px-1 mb-2"><CalendarRange size={22} className="shrink-0" />Tour hebdomadaire</div>
-        <nav className="grid grid-cols-4 gap-1 rounded-xl bg-teal-900/40 p-1" aria-label="Tour hebdomadaire">
+        <div className="flex items-center gap-2 font-extrabold text-lg px-1 mb-2"><CalendarRange size={22} className="shrink-0" />GEMBA WALK</div>
+        <nav className="grid grid-cols-4 gap-1 rounded-xl bg-teal-900/40 p-1" aria-label="Gemba Walk">
           {TABS.map((t) => (
             <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => cx('min-h-[42px] grid place-items-center rounded-lg text-[13px] font-bold text-center', isActive ? 'bg-white text-teal-800 shadow' : 'text-teal-50')}>{t.label}</NavLink>
           ))}

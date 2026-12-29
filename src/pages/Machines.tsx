@@ -25,7 +25,7 @@ export default function Machines() {
   const zoneName = (id: string | null) => data.zones.find((z) => z.id === id)?.name;
 
   async function remove(m: Machine) {
-    const n = await historyCount('machine', m.id);
+    const n = await historyCount(m.id);
     const ok = await confirm({ title: 'Supprimer la machine ?', danger: true, confirmLabel: 'Supprimer',
       message: n ? <><b>{m.name}</b> possède <b>{n}</b> inspection(s) dans l'historique. L'historique est conservé (nom de la machine mémorisé), mais la machine ne sera plus configurable. <b>Conseil :</b> désactivez-la plutôt.</> : <>Supprimer définitivement <b>{m.name}</b> ?</> });
     if (ok) { await deleteMachine(m.id); toast('Machine supprimée'); }
@@ -47,7 +47,6 @@ export default function Machines() {
       {data.machines.length === 0 ? <Empty icon={<Factory size={40} />} title="Aucune machine" text={admin ? 'Ajoutez vos machines une par une ou en lot.' : "Aucune machine dans vos zones. Demandez à l'administrateur."} action={admin && <button className="btn-primary" onClick={() => setBulk(true)}><ListPlus size={18} />Ajout rapide</button>} /> : (
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5" data-testid="machine-list">
           {list.map((m) => {
-            const nOps = data.operators.filter((o) => o.machineIds.includes(m.id) && o.active).length;
             return (
               <div key={m.id} className={cx('card p-3.5 min-w-0', !m.active && 'opacity-60')}>
                 <button className="w-full min-w-0 block text-left" onClick={() => nav(`/machines/${m.id}`)}>
@@ -56,7 +55,6 @@ export default function Machines() {
                     <span className="font-extrabold tabular-nums text-amber-600 shrink-0" title="Écarts (tout l'historique)">{counts.get(m.id) ?? 0}</span>
                   </div>
                   <div className="text-xs text-slate-500 mt-0.5">{[m.type, zoneName(m.zoneId) ?? 'Sans zone'].join(' · ')}{!m.active && ' · INACTIVE'}</div>
-                  <div className="text-xs text-slate-500 mt-0.5" data-testid="machine-ops-count">{nOps ? `${nOps} opérateur${nOps > 1 ? 's' : ''}` : 'Aucun opérateur'} · voir la machine</div>
                 </button>
                 {admin && <div className="flex gap-1.5 mt-2.5">
                   <button className="btn-secondary !min-h-[40px] flex-1 text-sm" onClick={() => setEdit(m)}><Pencil size={16} />Modifier</button>

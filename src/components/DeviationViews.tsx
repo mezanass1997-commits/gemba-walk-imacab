@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pencil, Trash2, Clock, Factory, User, CheckCircle2, Camera } from 'lucide-react';
+import { Pencil, Trash2, Clock, Factory, CheckCircle2, Camera } from 'lucide-react';
 import { Field, Modal, SevBadge, StatusBadge, useConfirm, useToast } from './ui';
 import type { Category, Deviation, Inspection } from '../types';
 import { db } from '../db';
@@ -24,8 +24,7 @@ export function DeviationCard({ d, color, onOpen, compact }: { d: Deviation; col
         {d.description && <div className="text-sm text-slate-600 dark:text-slate-300 mt-1 line-clamp-2">{d.description}</div>}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-xs text-slate-500 dark:text-slate-400">
           {!compact && <span className="flex items-center gap-1"><Factory size={13} />{d.machineName}</span>}
-          {!compact && d.operatorName && <span className="flex items-center gap-1"><User size={13} />{d.operatorName}</span>}
-          <span className="flex items-center gap-1"><Clock size={13} />{isHebdo(d) ? `${weekShort(d.date)} · saisi le ${frDate(enteredOn(d))}` : `${frDate(d.date)} ${d.time} · ${d.shiftName}`}</span>
+          <span className="flex items-center gap-1"><Clock size={13} />{isHebdo(d) ? `${weekShort(d.date)} · saisi le ${frDate(enteredOn(d))}` : `${frDate(d.date)} ${d.time}`}</span>
           <span className="ml-auto"><StatusBadge s={d.status} /></span>
         </div>
       </div>
@@ -38,7 +37,7 @@ export async function inspectionFor(d: Deviation): Promise<Inspection> {
   const i = await db.inspections.get(d.inspectionId);
   if (i) return i;
   return { id: d.inspectionId, ref: '', roundId: '', date: d.date, shiftId: d.shiftId, shiftName: d.shiftName, machineId: d.machineId, machineCode: d.machineCode,
-    machineName: d.machineName, zoneId: d.zoneId, zoneName: d.zoneName, operatorId: d.operatorId, operatorName: d.operatorName, operatorMatricule: '', operatorIds: d.operatorIds, operatorNames: d.operatorNames,
+    machineName: d.machineName, zoneId: d.zoneId, zoneName: d.zoneName,
     status: 'ecarts', createdAt: d.createdAt, updatedAt: d.updatedAt };
 }
 
@@ -90,10 +89,9 @@ export function DeviationDetail({ d, categories, onClose }: { d: Deviation | nul
               <Camera size={18} />Ajouter la photo état après
             </button>
           )}
-          {isHebdo(d) ? <>{row('Tour hebdomadaire', weekLabel(d.date))}{row('Saisi le', `${frDate(enteredOn(d))} à ${d.time}`)}</> : <>{row('Date', `${frDate(d.date)} à ${d.time}`)}{row('Poste', d.shiftName)}</>}
+          {isHebdo(d) ? <>{row('GEMBA WALK', weekLabel(d.date))}{row('Saisi le', `${frDate(enteredOn(d))} à ${d.time}`)}</> : row('Date', `${frDate(d.date)} à ${d.time}`)}
           {row('Machine', d.machineCode ? `${d.machineCode} – ${d.machineName}` : d.machineName)}
           {row('Zone', d.zoneName)}
-          {row((d.operatorIds?.length ?? 0) > 1 ? 'Opérateurs' : 'Opérateur', d.operatorName || '—')}
           {row('Action corrective', d.correctiveAction)}
           {row('Responsable', d.responsible)}
           {row('Soldé le', frDate(d.resolutionDate))}
@@ -139,7 +137,7 @@ function SolderModal({ open, d, onCancel, onDone }: { open: boolean; d: Deviatio
       <div className="space-y-4">
         <div>
           <span className="label">Photo état après (facultatif)</span>
-          <p className="text-sm text-slate-500 mb-2">Photographiez le poste une fois l’action réalisée : elle apparaîtra à côté de la photo de l’écart et dans le rapport Excel.</p>
+          <p className="text-sm text-slate-500 mb-2">Photographiez la machine une fois l’action réalisée : elle apparaîtra à côté de la photo de l’écart et dans le rapport Excel.</p>
           <PhotoPicker value={after} onChange={(v) => { setAfter(v); setChanged(true); }} alt="Photo état après" takeLabel="Prendre la photo état après" testid="resolve-photo-input" />
         </div>
         <Field label="Action corrective réalisée"><textarea className="input min-h-[70px]" value={action} onChange={(e) => setAction(e.target.value)} placeholder="Ex. Zone rangée, câble évacué…" data-testid="resolve-action" /></Field>

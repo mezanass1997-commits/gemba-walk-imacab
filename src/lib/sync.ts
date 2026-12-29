@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
-  collection, deleteDoc, doc, getDoc, onSnapshot, query, serverTimestamp, setDoc, Timestamp, where,
-  type DocumentData, type Firestore, type Unsubscribe
+  collection, deleteDoc, doc, getDoc, getDocFromCache, onSnapshot, query, serverTimestamp, setDoc, Timestamp, where,
+  type DocumentData, type DocumentReference, type Firestore, type Unsubscribe
 } from 'firebase/firestore';
 import { db, markRemote, onLocalChange, SYNCED_TABLES, type LocalChange, type SyncedTable } from '../db';
 import type { Constat, Deviation, Profile } from '../types';
@@ -61,6 +61,24 @@ export function remotePath(table: SyncedTable, key: string, obj: any, uid: strin
 }
 
 /* ---------- envoi des écritures locales ---------- */
+/* Écritures locales pas encore confirmées, par enregistrement. Tant qu'il y en a, la copie locale fait foi :
+   Firestore renvoie en écho les états intermédiaires (création, puis modification…), qui écraseraient la saisie en cours.
+   À la confirmation de la dernière, l'enregistrement complet (avec les ajouts des autres agents) est relu. */
+const inflight = new Map<string, number>();
+let stopping = false;   // déconnexion en cours : plus rien n'est écrit dans la copie locale
+const inflightKey = (table: SyncedTable, key: string) => `${table}/${key}`;
+async function settled(c: LocalChange, ref: DocumentReference, accepted: boolean) {
+  const k = inflightKey(c.table, c.key), n = (inflight.get(k) ?? 1) - 1;
+  if (n > 0) { inflight.set(k, n); return; }
+  inflight.delete(k);
+  const who = profile?.uid;
+  if (!who || stopping) return;
+  let data: DocumentData | null;
+  try { const s = await getDocFromCache(ref); data = s.exists() ? s.data({ serverTimestamps: 'estimate' }) : null; }
+  catch { if (accepted || c.op !== 'set') return; data = null; }   // création refusée : l'enregistrement n'existe pas sur le serveur
+  if (stopping || profile?.uid !== who) return;
+  try { await applyRemote(c.table, [{ id: c.key, data }]); } catch (e) { console.error('sync', c.table, e); }
+}
 function push(c: LocalChange) {
   if (!fs || !profile) return;
   const ref = doc(fs, remotePath(c.table, c.key, c.obj, profile.uid));
@@ -79,15 +97,19 @@ function push(c: LocalChange) {
   } else w = setDoc(ref, { deleted: true, ...meta }, { merge: true });
   if (!w) return;
   setSync({ pending: sstate.pending + 1 });
+  const tracked = c.table !== 'photos';   // les photos ne sont pas écoutées
+  if (tracked) { const k = inflightKey(c.table, c.key); inflight.set(k, (inflight.get(k) ?? 0) + 1); }
+  let accepted = true;
   w.then(() => { if (sstate.error) setSync({ error: null }); })
     .catch((e) => {
+      accepted = false;
       const code = (e as { code?: string })?.code;
       // Photo d'un autre agent laissée en place : sans conséquence, pas de message
       if (c.table === 'photos' && c.op === 'delete') return;
       if (code === 'permission-denied') reportError(c.op === 'delete' ? 'Suppression refusée : droits insuffisants.' : 'Modification refusée par le serveur : droits insuffisants.');
       else reportError('Envoi impossible : ' + ((e as Error)?.message ?? 'erreur'));
     })
-    .finally(() => setSync({ pending: Math.max(0, sstate.pending - 1) }));
+    .finally(() => { setSync({ pending: Math.max(0, sstate.pending - 1) }); if (tracked) void settled(c, ref, accepted); });
 }
 
 /* ---------- réception ---------- */
@@ -122,7 +144,9 @@ async function applyRemote(table: SyncedTable, items: { id: string; data: Docume
   const t = db.table(table);
   await db.transaction('rw', t, async (tx) => {
     markRemote(tx);
+    await t.get(items[0].id);   // attend la fin des écritures locales en cours, déjà comptées dans « inflight »
     for (const it of items) {
+      if (inflight.has(inflightKey(table, it.id))) continue;
       const rec = it.data && !it.data.deleted ? sanitize(table, it.id, it.data) : null;
       if (rec) await t.put(rec);
       else await t.delete(it.id);
@@ -222,6 +246,7 @@ export async function clearMirror() {
 }
 
 export async function startSync(firestore: Firestore, p: Profile) {
+  stopping = false;
   const restart = !profile || profile.uid !== p.uid || profile.role !== p.role;
   const zonesChanged = !!profile && profile.zones.join('|') !== p.zones.join('|');
   fs = firestore; profile = p;
@@ -249,6 +274,7 @@ function stopListeners() {
 
 /** Déconnexion : arrêt des écoutes ; la copie locale est effacée (appareil partagé) */
 export async function stopSync(opts: { clear: boolean }) {
+  stopping = true; inflight.clear();
   stopListeners();
   onLocalChange(null);
   if (opts.clear) {

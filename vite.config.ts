@@ -26,7 +26,7 @@ export default defineConfig(({ mode }) => ({
       manifest: {
         name: 'IMACAB Gemba Walk',
         short_name: 'Gemba Walk',
-        description: "Suivi des écarts de production lors des tours de ligne",
+        description: "Suivi journalier et Gemba Walk : écarts de production par machine",
         lang: 'fr',
         start_url: './',
         scope: './',

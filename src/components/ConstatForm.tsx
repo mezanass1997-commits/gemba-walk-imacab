@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, Plus, Save, Trash2, X } from 'lucide-react';
+import { Plus, Save, Trash2, X } from 'lucide-react';
 import { Field, Modal, useToast } from './ui';
 import { AddPhotos } from './ConstatPhotos';
 import { createConstat, updateConstatInfo, type ConstatInfo } from '../lib/constatRepo';
@@ -19,7 +19,6 @@ export default function ConstatForm({ data, editing, onClose, onSaved }: { data:
     date: editing?.date ?? today(), time: editing?.time ?? nowTime(),
     place: editing ? (editing.machineId ?? PLACE) : '', placeName: editing && !editing.machineId ? editing.machineName : '',
     zoneId: editing ? editing.zoneId ?? '' : data.zones.length === 1 ? data.zones[0].id : '',
-    ops: editing ? editing.operatorIds.map((id, i) => ({ id, name: editing.operatorNames[i] ?? '' })) : [] as { id: string; name: string }[],
     article: editing?.article ?? '', lot: editing?.lot ?? '', contenaire: editing?.contenaire ?? '',
     quantite: editing?.quantite != null ? String(editing.quantite).replace('.', ',') : '',
     types: editing?.types ?? [] as string[], typeAutre: editing?.typeAutre ?? '',
@@ -42,10 +41,6 @@ export default function ConstatForm({ data, editing, onClose, onSaved }: { data:
   const zoneId = f.place === PLACE ? f.zoneId || null : m && !kept ? m.zoneId : editing?.zoneId ?? null;
   const groups = useMemo(() => [...data.zones.map((z) => ({ id: z.id as string | null, name: z.name })), { id: null, name: 'Sans zone' }]
     .map((z) => ({ ...z, list: machines.filter((x) => (x.zoneId ?? null) === z.id) })).filter((z) => z.list.length), [data.zones, machines]);
-  const onMachine = data.operators.filter((o) => o.active && m && o.machineIds.includes(m.id));
-  const extra = f.ops.filter((o) => !onMachine.some((x) => x.id === o.id));
-  const others = data.operators.filter((o) => o.active && !onMachine.includes(o) && !f.ops.some((x) => x.id === o.id));
-  const toggleOp = (o: { id: string; name: string }) => set({ ops: f.ops.some((x) => x.id === o.id) ? f.ops.filter((x) => x.id !== o.id) : [...f.ops, { id: o.id, name: o.name }] });
   const toggleType = (t: string) => set({ types: f.types.includes(t) ? f.types.filter((x) => x !== t) : [...f.types, t] });
 
   async function save() {
@@ -65,7 +60,6 @@ export default function ConstatForm({ data, editing, onClose, onSaved }: { data:
         date: f.date, time: f.time, machineId: f.place === PLACE ? null : f.place,
         machineCode: f.place === PLACE ? '' : kept ? editing!.machineCode : m?.code ?? '', machineName: f.place === PLACE ? f.placeName.trim() : kept ? editing!.machineName : m?.name ?? '',
         zoneId, zoneName: data.zones.find((z) => z.id === zoneId)?.name ?? editing?.zoneName ?? '',
-        operatorIds: f.ops.map((o) => o.id), operatorNames: f.ops.map((o) => o.name),
         article: f.article.trim(), lot: f.lot.trim(), contenaire: f.contenaire.trim(), quantite: q,
         types: f.types, typeAutre: f.types.includes(OTHER_TYPE) ? f.typeAutre.trim() : '', posNum: editing?.posNum ?? ['', '', ''], posSpec: editing?.posSpec ?? ['', '', ''], description: f.description.trim()
       };
@@ -95,18 +89,6 @@ export default function ConstatForm({ data, editing, onClose, onSaved }: { data:
           <div className="grid grid-cols-2 gap-3">
             <Field label="Emplacement *"><input className="input" value={f.placeName} onChange={(e) => set({ placeName: e.target.value })} placeholder="Ex. Zone déchets" data-testid="constat-place" /></Field>
             <Field label="Zone *"><select className="input" value={f.zoneId} disabled={!!editing} onChange={(e) => set({ zoneId: e.target.value })} data-testid="constat-zone"><option value="">— Choisir —</option>{data.zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</select></Field>
-          </div>
-        )}
-        {f.place && (
-          <div>
-            <span className="label">Opérateur(s)</span>
-            <div className="flex flex-wrap gap-1.5 mb-2" data-testid="constat-operators">
-              {onMachine.map((o) => { const on = f.ops.some((x) => x.id === o.id); return <button type="button" key={o.id} aria-pressed={on} className={cx(on ? 'chip-on' : 'chip-off', '!min-h-[38px] !px-3')} onClick={() => toggleOp(o)}>{on && <Check size={15} />}{o.name}</button>; })}
-              {extra.map((o) => <button type="button" key={o.id} className="chip-on !min-h-[38px] !px-3" onClick={() => toggleOp(o)} aria-label={`Retirer ${o.name}`}>{o.name}<X size={15} /></button>)}
-            </div>
-            <select className="input !py-2.5" value="" onChange={(e) => { const o = data.operators.find((x) => x.id === e.target.value); if (o) toggleOp(o); }} aria-label="Autre opérateur">
-              <option value="">+ Autre opérateur…</option>{others.map((o) => <option key={o.id} value={o.id}>{o.name}{o.matricule ? ` (${o.matricule})` : ''}</option>)}
-            </select>
           </div>
         )}
         <div>

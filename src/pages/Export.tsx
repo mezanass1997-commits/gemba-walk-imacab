@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FileSpreadsheet, Presentation, Share2, Loader2, Database, CheckCircle2 } from 'lucide-react';
-import { useData, useShifts } from '../hooks';
+import { useData } from '../hooks';
 import { computeStats, describeRange, reportTitle, EMPTY_FILTERS, type Filters } from '../lib/stats';
 import FilterBar, { HEBDO_BAR } from '../components/FilterBar';
 import type { TourKind } from '../lib/hebdo';
@@ -15,12 +15,11 @@ import { fmtPct, today } from '../lib/utils';
 export default function ExportPage({ kind = 'jour' }: { kind?: TourKind }) {
   const hebdo = kind === 'hebdo';
   const data = useData(kind);
-  const shifts = useShifts();
   const toast = useToast();
   const [sp] = useSearchParams();
   const preset = sp.get('date');
   const [scope, setScope] = useState<'all' | 'filtered'>(preset || hebdo ? 'filtered' : 'all');
-  const [filters, setFilters] = useState<Filters>(hebdo ? { ...EMPTY_FILTERS, period: 'weekpick', week: sp.get('semaine') ?? '' } : preset ? { ...EMPTY_FILTERS, period: 'custom', from: preset, to: preset, shiftId: sp.get('shift') ?? '' } : { ...EMPTY_FILTERS, period: 'monthpick', month: today().slice(0, 7) });
+  const [filters, setFilters] = useState<Filters>(hebdo ? { ...EMPTY_FILTERS, period: 'weekpick', week: sp.get('semaine') ?? '' } : preset ? { ...EMPTY_FILTERS, period: 'custom', from: preset, to: preset } : { ...EMPTY_FILTERS, period: 'monthpick', month: today().slice(0, 7) });
   const [format, setFormatState] = useState<'xlsx' | 'pptx'>(() => { try { return localStorage.getItem('gw-export-format') === 'pptx' ? 'pptx' : 'xlsx'; } catch { return 'xlsx'; } });
   const setFormat = (f: 'xlsx' | 'pptx') => { setFormatState(f); setLast(null); try { localStorage.setItem('gw-export-format', f); } catch { /* stockage indisponible */ } };
   const [busy, setBusy] = useState(false);
@@ -62,7 +61,7 @@ export default function ExportPage({ kind = 'jour' }: { kind?: TourKind }) {
 
   return (
     <div>
-      <PageHeader title={hebdo ? reportTitle(eff, today(), kind) : 'Export du rapport'} subtitle={hebdo ? 'Excel ou PowerPoint, seulement avec les écarts de la tour de la semaine' : 'Rapport Excel (.xlsx) ou présentation PowerPoint (.pptx) de la tour journalière'} />
+      <PageHeader title={hebdo ? reportTitle(eff, today(), kind) : 'Export du rapport'} subtitle={hebdo ? 'Excel ou PowerPoint, seulement avec les écarts du Gemba Walk' : 'Rapport Excel (.xlsx) ou présentation PowerPoint (.pptx) du suivi journalier'} />
       <div className="card p-4 mb-3">
         <div className="label">Format du rapport</div>
         <Segmented value={format} onChange={setFormat} options={[{ id: 'xlsx', label: 'Excel' }, { id: 'pptx', label: 'PowerPoint' }]} testid="export-format" />
@@ -70,7 +69,7 @@ export default function ExportPage({ kind = 'jour' }: { kind?: TourKind }) {
       <div className="card p-4 mb-3">
         <div className="label">Données à exporter</div>
         <Segmented value={scope} onChange={setScope} options={hebdo ? [{ id: 'filtered', label: 'Semaine / mois' }, { id: 'all', label: 'Tout' }] : [{ id: 'all', label: 'Toutes les données' }, { id: 'filtered', label: 'Données filtrées' }]} testid="export-scope" />
-        {scope === 'filtered' && <div className="mt-3"><FilterBar filters={filters} onChange={setFilters} {...data} shifts={shifts} {...(hebdo ? HEBDO_BAR : {})} /></div>}
+        {scope === 'filtered' && <div className="mt-3"><FilterBar filters={filters} onChange={setFilters} {...data} {...(hebdo ? HEBDO_BAR : {})} /></div>}
         {s && (
           <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
             {[['Période', describeRange(eff, today())], ['Écarts', s.totalDeviations], ['Inspections', s.inspectionsCount], ['Réalisation', fmtPct(s.completion, 0)]].map(([k, v]) => (
@@ -93,7 +92,7 @@ export default function ExportPage({ kind = 'jour' }: { kind?: TourKind }) {
         <div className="card p-3 mt-3 flex items-center gap-3">
           <CheckCircle2 className="text-emerald-600 shrink-0" />
           <div className="min-w-0 flex-1 text-sm"><div className="font-bold truncate">{last.filename}</div><div className="text-slate-500">Enregistré dans « {last.where} »</div></div>
-          {canShareFiles() && <button className="btn-secondary" onClick={() => shareBlob(last.blob, last.filename, 'Rapport IMACAB Gemba Walk')}><Share2 size={18} />Partager</button>}
+          {canShareFiles() && <button className="btn-secondary" onClick={() => shareBlob(last.blob, last.filename, `${reportTitle(eff, today(), kind)} – IMACAB`)}><Share2 size={18} />Partager</button>}
         </div>
       )}
 
@@ -115,13 +114,12 @@ export default function ExportPage({ kind = 'jour' }: { kind?: TourKind }) {
       <div className="card p-4 mt-4 text-sm text-slate-600 dark:text-slate-300">
         <div className="font-bold text-slate-900 dark:text-white mb-2 flex items-center gap-2"><Database size={18} />Contenu du classeur</div>
         <ol className="list-decimal pl-5 space-y-1">
-          <li><b>DASHBOARD</b> – indicateurs, répartition par catégorie, classements machines et opérateurs, graphiques.</li>
+          <li><b>DASHBOARD</b> – indicateurs, répartition par catégorie, classement des machines, graphiques.</li>
           <li><b>ECARTS</b> – tous les écarts avec la photo de chaque écart (colonne « Image écart »), la photo état après pour les écarts soldés (colonne « Image après ») et une colonne « {hebdo ? 'Semaine' : 'Mois'} » pour filtrer par {hebdo ? 'semaine' : 'mois'}.</li>
           <li><b>MACHINES</b> – écarts par machine et par famille, % du total.</li>
-          <li><b>OPERATEURS</b> – inspections, écarts par famille, % du total.</li>
           <li><b>STATISTIQUES</b> – synthèse par catégorie (en cours, soldés, critiques).</li>
           <li><b>{hebdo ? 'PAR SEMAINE' : 'PAR MOIS'}</b> – résumé {hebdo ? 'semaine par semaine' : 'mois par mois'} : inspections, écarts, critiques, sévérité moyenne, catégories.</li>
-          <li><b>INSPECTIONS</b> – registre des inspections par machine et {hebdo ? 'semaine' : 'poste'} (avec colonnes « {hebdo ? 'Semaine' : 'Mois'} » et « Participants à la tour »).</li>
+          <li><b>INSPECTIONS</b> – registre des inspections par machine et par {hebdo ? 'semaine' : 'jour'} (avec colonnes « {hebdo ? 'Semaine' : 'Mois'} » et « Participants »).</li>
         </ol>
       </div>
       )}

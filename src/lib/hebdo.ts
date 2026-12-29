@@ -1,14 +1,19 @@
 import type { Deviation, Inspection, Shift } from '../types';
 import { addDays, frDate, pad, parseISODate, toISODate } from './utils';
 
-/* Tour de ligne hebdomadaire : une tour par semaine, séparée de la tour journalière.
-   Elle est enregistrée comme une tour (date + poste) dont la date est le lundi de la semaine et le poste « hebdo » :
-   une seule fiche par machine et par semaine, partagée par les agents de la zone, avec les mêmes règles Firestore. */
+/* Deux tours séparées, avec les mêmes fiches et les mêmes règles Firestore :
+   - « Suivi journalier » (jour) : une fiche par machine et par jour ;
+   - « GEMBA WALK » (hebdo) : une fiche par machine et par semaine, datée du lundi.
+   Les fiches d'avant décembre 2026 portent un poste (matin, apres-midi, nuit) : elles sont lues comme des fiches du jour. */
 export type TourKind = 'jour' | 'hebdo';
-export const HEBDO: Shift = { id: 'hebdo', name: 'Hebdomadaire', start: '00:00' };
-type Rec = Pick<Inspection | Deviation, 'date' | 'shiftId' | 'shiftName' | 'createdAt'>;
+export const DAY: Shift = { id: 'jour', name: 'Suivi journalier' };
+export const HEBDO: Shift = { id: 'hebdo', name: 'Gemba Walk' };
+export const KIND_LABEL: Record<TourKind, string> = { jour: 'Suivi journalier', hebdo: 'GEMBA WALK' };
+type Rec = Pick<Inspection | Deviation, 'date' | 'shiftId' | 'createdAt'>;
 
 export const isHebdo = (r: { shiftId: string }) => r.shiftId === HEBDO.id;
+/** Fiches d'une même tour : même date et même type (les anciens postes du jour comptent ensemble) */
+export const inTour = (r: { date: string; shiftId: string }, date: string, tour: Shift) => r.date === date && isHebdo(r) === (tour.id === HEBDO.id);
 export const ofKind = <T extends { shiftId: string }>(list: T[], kind: TourKind): T[] => list.filter((r) => isHebdo(r) === (kind === 'hebdo'));
 
 /** Lundi de la semaine d'une date */
@@ -33,7 +38,7 @@ export function weekOptions(todayStr: string, dates: string[] = []): string[] {
   return [...set].filter((w) => w <= cur).sort().reverse();
 }
 
-/** Jour réel de la saisie (une fiche hebdomadaire porte la date du lundi) */
+/** Jour réel de la saisie (une fiche Gemba Walk porte la date du lundi) */
 export const enteredOn = (r: Pick<Rec, 'createdAt' | 'date'>) => { const d = new Date(r.createdAt); return Number.isNaN(d.getTime()) ? r.date : toISODate(d); };
-/** Quand : « 26/12/2026 · Matin », ou « Semaine 52 (21/12 → 27/12/2026) » */
-export const whenText = (r: Rec) => (isHebdo(r) ? weekLabel(r.date) : `${frDate(r.date)} · ${r.shiftName}`);
+/** Quand : « 26/12/2026 », ou « Semaine 52 (21/12 → 27/12/2026) » */
+export const whenText = (r: Pick<Rec, 'date' | 'shiftId'>) => (isHebdo(r) ? weekLabel(r.date) : frDate(r.date));

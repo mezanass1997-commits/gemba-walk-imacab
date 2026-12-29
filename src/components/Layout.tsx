@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { LayoutDashboard, ClipboardCheck, History, Factory, Users, FileSpreadsheet, Settings, WifiOff, CloudUpload, FileWarning, CalendarRange, Menu, CloudAlert, Cloud, Loader2 } from 'lucide-react';
+import { LayoutDashboard, ClipboardCheck, History, Factory, FileSpreadsheet, Settings, WifiOff, CloudUpload, FileWarning, CalendarRange, Menu, CloudAlert, Cloud, Loader2 } from 'lucide-react';
 import { useOnline } from '../hooks';
 import { useSyncState } from '../lib/sync';
 import { useSession } from '../lib/session';
@@ -9,12 +9,11 @@ import { useEffect, useState } from 'react';
 
 export const NAV = [
   { to: '/', label: 'Tableau de bord', short: 'Accueil', icon: LayoutDashboard, end: true },
-  { to: '/tour', label: 'Tour de ligne', short: 'Tour', icon: ClipboardCheck },
-  { to: '/hebdo', label: 'Tour hebdomadaire', short: 'Hebdo', icon: CalendarRange },
+  { to: '/tour', label: 'Suivi journalier', short: 'Suivi', icon: ClipboardCheck },
+  { to: '/hebdo', label: 'GEMBA WALK', short: 'Gemba', icon: CalendarRange },
   { to: '/constats', label: 'Constat anomalie', short: 'Constat', icon: FileWarning },
   { to: '/historique', label: 'Historique', short: 'Historique', icon: History },
   { to: '/machines', label: 'Machines', short: 'Machines', icon: Factory },
-  { to: '/operateurs', label: 'Opérateurs', short: 'Opérateurs', icon: Users },
   { to: '/export', label: 'Export rapport', short: 'Export', icon: FileSpreadsheet },
   { to: '/parametres', label: 'Paramètres', short: 'Paramètres', icon: Settings }
 ];

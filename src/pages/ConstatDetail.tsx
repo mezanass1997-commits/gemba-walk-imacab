@@ -83,7 +83,7 @@ export default function ConstatDetail() {
         {c.description && <p className="text-[15px] mb-3 whitespace-pre-wrap break-words">{c.description}</p>}
         <ConstatPhotos c={c} canEdit={follow} />
         <div className="mt-3">
-          {row('Article / Spécification', c.article)}{row('N° OF / lot', c.lot)}{row('N° contenaire', c.contenaire)}{row(c.operatorNames.length > 1 ? 'Opérateurs' : 'Opérateur', c.operatorNames.join(', '))}{row('Saisi par', c.createdByName)}
+          {row('Article / Spécification', c.article)}{row('N° OF / lot', c.lot)}{row('N° contenaire', c.contenaire)}{row('Saisi par', c.createdByName)}
         </div>
         {pos && (
           <div className="mt-3 overflow-x-auto"><table className="w-full text-sm">

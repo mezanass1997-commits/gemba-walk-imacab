@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Plus, Pencil, Trash2, Download, Upload, Factory, Users, ChevronRight, Wand2, Clock, Smartphone, Loader2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, Download, Upload, Factory, ChevronRight, Wand2, Smartphone, Loader2 } from 'lucide-react';
 import { db, setSetting } from '../db';
-import { useData, useIsAdmin, useShifts, useTheme } from '../hooks';
+import { useData, useIsAdmin, useTheme } from '../hooks';
 import { PageHeader, Modal, Segmented, Field, useConfirm, useToast } from '../components/ui';
 import { deleteZone, saveZone } from '../lib/repo';
 import { buildBackup, restoreBackup, validateBackup, TABLE_LABELS, type Validation, type TableName } from '../lib/backup';
@@ -12,7 +12,7 @@ import { AccountsAdmin, MyAccount } from '../components/Accounts';
 import type { Constat, Deviation } from '../types';
 import { downloadBlob } from '../lib/download';
 import { EXTRA_COLORS, SEVERITIES } from '../lib/defaults';
-import type { Category, Shift } from '../types';
+import type { Category } from '../types';
 import { cx, uid } from '../lib/utils';
 import ImportBase from '../components/ImportBase';
 
@@ -32,7 +32,6 @@ function Section({ title, children, id }: { title: string; children: React.React
 export default function Parametres() {
   const data = useData('tout');
   const admin = useIsAdmin();
-  const shifts = useShifts();
   const [theme, setTheme] = useTheme();
   const toast = useToast();
   const confirm = useConfirm();
@@ -42,7 +41,6 @@ export default function Parametres() {
 
   const [zoneEdit, setZoneEdit] = useState<{ id?: string; name: string } | null>(null);
   const [catEdit, setCatEdit] = useState<Category | null>(null);
-  const [shiftList, setShiftList] = useState<Shift[] | null>(null);
   const [restore, setRestore] = useState<Validation | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -81,9 +79,9 @@ export default function Parametres() {
 
       {admin && <>
       <Section title="Référentiels">
-        <button className="btn-primary w-full mb-3" onClick={() => setImportOpen(true)} data-testid="open-import"><Upload size={18} />Importer la base (Excel : zones, machines, opérateurs)</button>
+        <button className="btn-primary w-full mb-3" onClick={() => setImportOpen(true)} data-testid="open-import"><Upload size={18} />Importer la base (Excel : zones et machines)</button>
         <div className="divide-y divide-slate-100 dark:divide-ink-800 -my-2">
-          {[{ to: '/machines', icon: Factory, label: 'Machines', n: data.machines.length }, { to: '/operateurs', icon: Users, label: 'Opérateurs', n: data.operators.length }, { to: '/configuration', icon: Wand2, label: 'Assistant de configuration rapide', n: null }].map((l) => (
+          {[{ to: '/machines', icon: Factory, label: 'Machines', n: data.machines.length }, { to: '/configuration', icon: Wand2, label: 'Assistant de configuration rapide', n: null }].map((l) => (
             <Link key={l.to} to={l.to} className="flex items-center gap-3 py-3 font-semibold"><l.icon size={20} className="text-brand-600" /><span className="flex-1">{l.label}</span>{l.n !== null && <span className="text-slate-500 tabular-nums">{l.n}</span>}<ChevronRight size={18} className="text-slate-400" /></Link>
           ))}
         </div>
@@ -115,11 +113,6 @@ export default function Parametres() {
           ))}
         </ul>
         <button className="btn-secondary w-full" onClick={() => setCatEdit({ id: '', key: null, name: '', color: EXTRA_COLORS[data.categories.length % EXTRA_COLORS.length], order: data.categories.length + 1, active: true, templates: [] })}><Plus size={18} />Ajouter une catégorie</button>
-      </Section>
-
-      <Section title="Postes (équipes)">
-        <ul className="space-y-1.5 mb-3">{shifts.map((s) => <li key={s.id} className="flex items-center gap-2 rounded-xl bg-slate-50 dark:bg-ink-800 px-3 py-2.5"><Clock size={16} className="text-slate-500" /><span className="flex-1 font-semibold">{s.name}</span><span className="text-sm text-slate-500 tabular-nums">dès {s.start}</span></li>)}</ul>
-        <button className="btn-secondary w-full" onClick={() => setShiftList(shifts.map((s) => ({ ...s })))}><Pencil size={18} />Modifier les postes</button>
       </Section>
       </>}
 
@@ -160,24 +153,6 @@ export default function Parametres() {
 
       <ImportBase open={importOpen} onClose={() => setImportOpen(false)} />
       {catEdit && <CategoryModal key={catEdit.id || 'new'} cat={catEdit} onClose={() => setCatEdit(null)} />}
-
-      <Modal open={!!shiftList} onClose={() => setShiftList(null)} title="Postes"
-        footer={<><button className="btn-secondary flex-1" onClick={() => setShiftList(null)}>Annuler</button><button className="btn-primary flex-1" onClick={async () => {
-          const list = (shiftList ?? []).filter((s) => s.name.trim()).map((s) => ({ ...s, name: s.name.trim() }));
-          if (!list.length) { toast('Au moins un poste est requis', 'error'); return; }
-          await setSetting('shifts', list); setShiftList(null); toast('Postes enregistrés'); }}>Enregistrer</button></>}>
-        <div className="space-y-2">
-          {shiftList?.map((s, i) => (
-            <div key={s.id} className="flex gap-2">
-              <input className="input flex-1" value={s.name} onChange={(e) => setShiftList(shiftList.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} aria-label="Nom du poste" />
-              <input type="time" className="input !w-32" value={s.start} onChange={(e) => setShiftList(shiftList.map((x, j) => j === i ? { ...x, start: e.target.value } : x))} aria-label="Heure de début" />
-              <button className="btn-ghost !px-2" onClick={() => setShiftList(shiftList.filter((_, j) => j !== i))} aria-label="Retirer"><Trash2 size={18} className="text-red-600" /></button>
-            </div>
-          ))}
-          <button className="btn-secondary w-full" onClick={() => setShiftList([...(shiftList ?? []), { id: uid(), name: '', start: '00:00' }])}><Plus size={18} />Ajouter un poste</button>
-          <p className="text-xs text-slate-500">L'heure de début permet de pré-sélectionner automatiquement le poste en cours. L'historique conserve le nom des postes supprimés.</p>
-        </div>
-      </Modal>
 
       <Modal open={!!restore} onClose={() => setRestore(null)} title="Restaurer une sauvegarde"
         footer={restore?.ok ? <><button className="btn-secondary flex-1" onClick={() => setRestore(null)}>Annuler</button><button className="btn-primary flex-1" disabled={!!busy} onClick={doRestore} data-testid="restore-confirm">{busy === 'import' && <Loader2 className="animate-spin" />}Importer</button></> : <button className="btn-secondary flex-1" onClick={() => setRestore(null)}>Fermer</button>}>

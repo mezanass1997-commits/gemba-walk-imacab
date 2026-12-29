@@ -1,11 +1,11 @@
 # IMACAB Gemba Walk (version en ligne)
 
-Application de tour de ligne (Gemba Walk) pour les agents 5S : inspections par machine et par poste, écarts avec photo avant / après, tableau de bord, historique, rapports Excel et PowerPoint.
+Application d'audit des machines pour les agents 5S : **Suivi journalier** (une fiche par machine et par jour) et **GEMBA WALK** (une par semaine), écarts avec photo avant / après, tableau de bord, historique, rapports Excel et PowerPoint.
 
 - Chaque agent 5S se connecte avec **son identifiant et son mot de passe** et voit **seulement les machines de ses zones**.
 - Un agent modifie ou supprime **seulement les écarts qu'il a saisis**. Il peut **solder** tout écart de ses zones (photo état après, action réalisée).
 - Un agent gère les **opérateurs de ses zones** : ajout, affectation à une machine ou retrait (page de la machine > « Opérateurs de la machine »), désactivation, suppression.
-- L'**administrateur** voit tout. Il gère les zones, les machines, les opérateurs, les catégories, les postes et les comptes.
+- L'**administrateur** voit tout. Il gère les zones, les machines, les catégories et les comptes.
 - Marche sur PC (Chrome, Edge), Android (APK ou Chrome) et iPhone (Safari). Tout est enregistré **en ligne** et visible sur tous les appareils. Sans réseau, les saisies restent sur l'appareil et partent dès que la connexion revient.
 
 Le site est publié par **GitHub Pages** (gratuit). Les comptes et les données sont dans un projet **Firebase** gratuit (plan Spark, sans carte bancaire).
@@ -54,11 +54,16 @@ Firebase ne permet pas à l'application de lire ou de changer le mot de passe d'
 
 Bloquer un agent : **Comptes des agents 5S** > crayon > décocher **Compte actif**. Il est déconnecté aussitôt.
 
-## Tour hebdomadaire
+## Suivi journalier et GEMBA WALK
 
-Même saisie que la tour de ligne, une fois par semaine (du lundi au dimanche), dans un espace à part : **Saisie**, **Indicateurs**, **Écarts**, **Rapport** (Excel ou PowerPoint). Une seule fiche par machine et par semaine, partagée par les agents de la zone. Les écarts hebdomadaires ne comptent jamais dans les écrans et rapports journaliers, et inversement ; les fiches machine et opérateur proposent les deux.
+- **Suivi journalier** : une fiche par machine et par jour.
+- **GEMBA WALK** : la même saisie une fois par semaine (du lundi au dimanche), dans un espace à part : **Saisie**, **Indicateurs**, **Écarts**, **Rapport**.
+- Les fiches sont partagées par les agents de la zone. Les deux suivis ne se mélangent dans aucun écran ni rapport ; la fiche d'une machine propose les deux.
+- On audite les machines seulement : ni opérateur, ni poste (matin, après-midi, nuit).
 
-Technique : une fiche hebdomadaire est une fiche normale datée du lundi, avec le poste `hebdo` (`src/lib/hebdo.ts`). `useData()` ne renvoie que la tour journalière, `useData('hebdo')` que l'hebdomadaire. Aucune règle Firestore particulière.
+Technique : une fiche du jour porte `shiftId = 'jour'`, une fiche Gemba Walk `shiftId = 'hebdo'` et la date du lundi (`src/lib/hebdo.ts`). `useData()` ne renvoie que le suivi journalier, `useData('hebdo')` que le Gemba Walk.
+
+Avant fin décembre 2026, les fiches étaient saisies par poste et avec des opérateurs. Rien n'a été effacé : les fiches d'un même jour sont lues ensemble, et les opérateurs (collection `operators`, champs `operator…`) restent dans Firebase et dans la sauvegarde, sans être affichés ni complétés.
 
 ## Page « Constat anomalie »
 
@@ -99,7 +104,7 @@ Ce que fait l'application : règles Firestore (zone, auteur, taille et forme de 
 Données Firestore :
 
 - `config/setup` : propriétaire de l'installation (premier compte = administrateur).
-- `users/<uid>` : nom, identifiant, rôle (`admin` ou `agent`), zones, actif ; `users/<uid>/rounds/<id>` : ses tours de ligne.
+- `users/<uid>` : nom, identifiant, rôle (`admin` ou `agent`), zones, actif ; `users/<uid>/rounds/<id>` : état et participants de ses tours.
 - `zones/<id>`, `machines/<id>`, `operators/<id>`, `categories/<id>`, `settings/<clé>` : référentiels.
 - `zones/<zone>/inspections/<id>`, `zones/<zone>/deviations/<id>`, `zones/<zone>/constats/<id>`, `zones/<zone>/photos/<id>` : saisies et photos de chaque zone.
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Factory, ClipboardCheck, Percent, AlertTriangle, AlertOctagon, Users, ListChecks, Trophy, Loader2, ArrowRight, Info, MapPin } from 'lucide-react';
-import { useData, useShifts, useStoredState, type AppData } from '../hooks';
+import { Factory, ClipboardCheck, Percent, AlertTriangle, AlertOctagon, CheckCircle2, ListChecks, Trophy, Loader2, ArrowRight, MapPin } from 'lucide-react';
+import { useData, useStoredState, type AppData } from '../hooks';
 import { useSession } from '../lib/session';
 import { watchAccounts } from '../lib/auth';
 import { firebaseReady } from '../lib/firebase';
@@ -13,7 +13,6 @@ import FilterBar, { HEBDO_BAR } from '../components/FilterBar';
 import type { TourKind } from '../lib/hebdo';
 import { Kpi, ProgressBar, Empty } from '../components/ui';
 import { CategoryDonut, TrendChart } from '../components/Charts';
-import { OperatorRanking, FAIRNESS_NOTE } from '../components/Rankings';
 import { fmtPct, today } from '../lib/utils';
 import { SEVERITIES, STATUSES } from '../lib/defaults';
 
@@ -21,11 +20,9 @@ import { SEVERITIES, STATUSES } from '../lib/defaults';
 function scopeData(data: AppData, zones: Set<string> | null): AppData {
   if (!zones) return data;
   const machines = data.machines.filter((m) => !!m.zoneId && zones.has(m.zoneId));
-  const mids = new Set(machines.map((m) => m.id));
   return {
     ...data, machines,
     zones: data.zones.filter((z) => zones.has(z.id)),
-    operators: data.operators.filter((o) => (!!o.zoneId && zones.has(o.zoneId)) || o.machineIds.some((id) => mids.has(id))),
     inspections: data.inspections.filter((i) => !!i.zoneId && zones.has(i.zoneId)),
     deviations: data.deviations.filter((d) => !!d.zoneId && zones.has(d.zoneId))
   };
@@ -41,7 +38,6 @@ function useAgents(enabled: boolean): Profile[] {
 export default function Dashboard({ kind = 'jour' }: { kind?: TourKind }) {
   const hebdo = kind === 'hebdo';
   const all = useData(kind);
-  const shifts = useShifts();
   const nav = useNavigate();
   const { profile } = useSession();
   const admin = !profile || profile.role === 'admin';
@@ -68,10 +64,10 @@ export default function Dashboard({ kind = 'jour' }: { kind?: TourKind }) {
     <div>
       <div className="flex items-start justify-between gap-3 mb-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">{hebdo ? 'Indicateurs hebdomadaires' : 'Tableau de bord'}</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">{hebdo ? 'Indicateurs' : 'Tableau de bord'}</h1>
           <div className="text-sm text-slate-500 dark:text-slate-400">{describeRange(filters, today())}</div>
         </div>
-        {!hebdo && <Link to="/tour" className="btn-primary shrink-0"><ClipboardCheck size={20} /><span className="hidden sm:inline">Démarrer la</span> Tour</Link>}
+        {!hebdo && <Link to="/tour" className="btn-primary shrink-0"><ClipboardCheck size={20} />Suivi<span className="hidden sm:inline"> du jour</span></Link>}
       </div>
       {profile && !admin && (
         <div className="flex items-center gap-2 rounded-xl bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 px-3 py-2 mb-3 text-sm font-semibold" data-testid="dash-scope">
@@ -89,10 +85,10 @@ export default function Dashboard({ kind = 'jour' }: { kind?: TourKind }) {
           </select>
         </label>
       )}
-      <FilterBar filters={filters} onChange={setFilters} {...data} shifts={shifts} {...(hebdo ? HEBDO_BAR : {})} />
+      <FilterBar filters={filters} onChange={setFilters} {...data} {...(hebdo ? HEBDO_BAR : {})} />
 
       {all.machines.length === 0 && admin && !hebdo && (
-        <div className="mb-4"><Empty icon={<Factory size={40} />} title="Bienvenue" text="Commencez par configurer vos zones, machines et opérateurs." action={<Link to="/configuration" className="btn-primary">Configuration initiale</Link>} /></div>
+        <div className="mb-4"><Empty icon={<Factory size={40} />} title="Bienvenue" text="Commencez par configurer vos zones et vos machines." action={<Link to="/configuration" className="btn-primary">Configuration initiale</Link>} /></div>
       )}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 mb-4" data-testid="kpis">
@@ -102,7 +98,7 @@ export default function Dashboard({ kind = 'jour' }: { kind?: TourKind }) {
         <Kpi label="Total écarts" value={<span data-testid="kpi-total">{s.totalDeviations}</span>} icon={<ListChecks size={18} />} tone="amber" onClick={() => nav(hebdo ? '/hebdo/historique' : '/historique')} sub="Voir l'historique" />
         <Kpi label="Écarts en cours" value={<span data-testid="kpi-open">{s.openDeviations}</span>} icon={<AlertTriangle size={18} />} tone="amber" sub="non soldés" />
         <Kpi label="Critiques (≥ 75 %)" value={<span data-testid="kpi-critical">{s.criticalDeviations}</span>} icon={<AlertOctagon size={18} />} tone="red" sub={fmtPct(s.totalDeviations ? (s.criticalDeviations / s.totalDeviations) * 100 : 0) + ' du total'} />
-        <Kpi label="Opérateurs concernés" value={s.operatorsInvolved} icon={<Users size={18} />} />
+        <Kpi label="Écarts soldés" value={<span data-testid="kpi-solved">{s.totalDeviations - s.openDeviations}</span>} icon={<CheckCircle2 size={18} />} tone="green" sub={fmtPct(s.totalDeviations ? ((s.totalDeviations - s.openDeviations) / s.totalDeviations) * 100 : 0) + ' du total'} />
         <Kpi label="Machine la + concernée" value={<span className="text-lg truncate block">{top ? top.name : '—'}</span>} icon={<Trophy size={18} />} tone="red" sub={top ? `${top.total} écart(s) · ${fmtPct(top.pct)}` : 'Aucun écart'} onClick={top ? () => nav(`/machines/${top.machineId}${query}`) : undefined} />
       </div>
 
@@ -111,7 +107,7 @@ export default function Dashboard({ kind = 'jour' }: { kind?: TourKind }) {
         <MachineIndicators s={s} machines={data.machines} filters={filters} zoneName={zoneName} query={query} />
       </section>
 
-      <div className="grid lg:grid-cols-2 gap-3 mb-3">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-3">
         <ParetoCard s={s} />
         <section className="card p-4">
           <h2 className="font-bold mb-3">Écarts par catégorie</h2>
@@ -119,7 +115,7 @@ export default function Dashboard({ kind = 'jour' }: { kind?: TourKind }) {
         </section>
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <section className="card p-4">
           <h2 className="font-bold mb-3">Sévérité et statut</h2>
           <div className="space-y-4">
@@ -139,12 +135,10 @@ export default function Dashboard({ kind = 'jour' }: { kind?: TourKind }) {
               </div>
             ))}
           </div>
-          {s.byDay.length > 1 && (<><div className="section-title mt-4 mb-1">{hebdo ? 'Évolution par semaine' : 'Évolution journalière'}</div><TrendChart data={s.byDay} weekly={hebdo} /></>)}
         </section>
         <section className="card p-4">
-          <div className="flex items-center justify-between mb-2"><h2 className="font-bold">Suivi par opérateur</h2><Link to="/operateurs" className="text-sm font-semibold text-brand-600 flex items-center gap-1">Tous <ArrowRight size={14} /></Link></div>
-          <OperatorRanking rows={s.byOperator} limit={10} query={query} />
-          <p className="mt-3 text-xs text-slate-500 flex gap-1.5"><Info size={14} className="shrink-0 mt-0.5" />{FAIRNESS_NOTE}</p>
+          <h2 className="font-bold mb-3">{hebdo ? 'Évolution par semaine' : 'Évolution par jour'}</h2>
+          {s.byDay.length > 1 ? <TrendChart data={s.byDay} weekly={hebdo} /> : <p className="text-sm text-slate-500">Choisissez une période plus longue ({hebdo ? 'mois ou tout' : 'semaine, mois ou tout'}) pour voir l’évolution.</p>}
         </section>
       </div>
     </div>

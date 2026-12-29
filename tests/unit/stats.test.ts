@@ -2,23 +2,21 @@ import { describe, it, expect } from 'vitest';
 import { computeStats, EMPTY_FILTERS, resolveRange, monthLabel, monthKeyLabel, monthOptions, describeRange, type Filters } from '../../src/lib/stats';
 import { pct } from '../../src/lib/utils';
 import { DEFAULT_CATEGORIES } from '../../src/lib/defaults';
-import type { Deviation, Inspection, Machine, Operator } from '../../src/types';
+import type { Deviation, Inspection, Machine } from '../../src/types';
 
 const T = '2026-11-27';
 const mk = (id: string, name: string, active = true, zoneId: string | null = 'z1'): Machine => ({ id, code: id.toUpperCase(), name, zoneId, type: 'Extrudeuse', description: '', active, createdAt: '' });
-const op = (id: string, name: string): Operator => ({ id, name, matricule: 'M' + id, machineIds: [], zoneId: null, active: true, createdAt: '' });
 const machines = [mk('m1', 'Extrudeuse 1'), mk('m2', 'Gaineuse 1'), mk('m3', 'Torsadeuse 1'), mk('m4', 'Armure 1', true, 'z2'), mk('m5', 'Ancienne', false)];
-const operators = [op('o1', 'Ali'), op('o2', 'Sara'), op('o3', 'Karim')];
 let n = 0;
 const insp = (machineId: string, operatorId: string, date = T, status: Inspection['status'] = 'ecarts', shiftId = 'matin'): Inspection => {
-  const m = machines.find((x) => x.id === machineId)!; const o = operators.find((x) => x.id === operatorId)!;
+  const m = machines.find((x) => x.id === machineId)!;
   return { id: 'i' + ++n, ref: '', roundId: '', date, shiftId, shiftName: shiftId, machineId, machineCode: m.code, machineName: m.name, zoneId: m.zoneId, zoneName: m.zoneId ?? '',
-    operatorId, operatorName: o.name, operatorMatricule: o.matricule, status, createdAt: '', updatedAt: '' };
+    operatorId, status, createdAt: '', updatedAt: '' };
 };
 const dev = (i: Inspection, catKey: string, severity: Deviation['severity'] = '50', status: Deviation['status'] = 'ouvert'): Deviation => {
   const c = DEFAULT_CATEGORIES.find((x) => x.key === catKey)!;
   return { id: 'd' + ++n, ref: '', inspectionId: i.id, date: i.date, time: '08:00', shiftId: i.shiftId, shiftName: i.shiftName, machineId: i.machineId, machineCode: i.machineCode,
-    machineName: i.machineName, zoneId: i.zoneId, zoneName: i.zoneName, operatorId: i.operatorId, operatorName: i.operatorName, categoryId: c.id, categoryName: c.name,
+    machineName: i.machineName, zoneId: i.zoneId, zoneName: i.zoneName, categoryId: c.id, categoryName: c.name,
     categoryKey: c.key, title: 'x', description: '', severity, status, correctiveAction: '', responsible: '', resolutionDate: '', photoId: null, createdAt: '', updatedAt: '' };
 };
 
@@ -31,7 +29,7 @@ const deviations: Deviation[] = [
   ...Array.from({ length: 4 }, () => dev(i2, 'dechets')),
   ...Array.from({ length: 3 }, () => dev(i2, 'autre'))
 ];
-const input = { deviations, inspections: [i1, i2, i3], machines, operators, categories: DEFAULT_CATEGORIES };
+const input = { deviations, inspections: [i1, i2, i3], machines, categories: DEFAULT_CATEGORIES };
 const F = (p: Partial<Filters> = {}): Filters => ({ ...EMPTY_FILTERS, ...p });
 
 describe('pourcentages', () => {
@@ -45,13 +43,6 @@ describe('pourcentages', () => {
     expect(by['5S']).toBe(40); expect(by['Production NC']).toBe(25); expect(by['Déchets']).toBe(20); expect(by['Autre']).toBe(15);
     expect(by['Sécurité']).toBe(0);
     expect(s.byCategory.reduce((a, c) => a + c.pct, 0)).toBeCloseTo(100);
-  });
-  it('pourcentage par opérateur (Ali = 5/20 = 25 %) avec nombre d’inspections', () => {
-    const s = computeStats(input, F(), T);
-    const ali = s.byOperator.find((o) => o.name === 'Ali')!;
-    expect(ali.total).toBe(5); expect(ali.pct).toBe(25); expect(ali.inspections).toBe(1); expect(ali.s5).toBe(5);
-    const karim = s.byOperator.find((o) => o.name === 'Karim')!;
-    expect(karim.total).toBe(0); expect(karim.inspections).toBe(1);
   });
   it('pourcentage par machine et classement', () => {
     const s = computeStats(input, F(), T);
@@ -72,7 +63,7 @@ describe('pourcentages', () => {
     expect(s.inspectedMachines).toBe(3);
   });
   it('aucune donnée : tous les indicateurs à 0 sans erreur', () => {
-    const s = computeStats({ deviations: [], inspections: [], machines: [], operators: [], categories: DEFAULT_CATEGORIES }, F(), T);
+    const s = computeStats({ deviations: [], inspections: [], machines: [], categories: DEFAULT_CATEGORIES }, F(), T);
     expect(s.completion).toBe(0); expect(s.totalDeviations).toBe(0);
     expect(s.byCategory.every((c) => c.pct === 0 && Number.isFinite(c.pct))).toBe(true);
   });
@@ -86,7 +77,7 @@ describe('filtres', () => {
   it('filtre catégorie recalcule les % sur le sous-ensemble', () => {
     const s = computeStats(input, F({ categoryId: 'cat-nc' }), T);
     expect(s.totalDeviations).toBe(5);
-    expect(s.byOperator.find((o) => o.name === 'Sara')!.pct).toBe(100);
+    expect(s.byCategory.find((c) => c.id === 'cat-nc')!.pct).toBe(100);
   });
   it('filtres statut et sévérité', () => {
     expect(computeStats(input, F({ status: 'resolu' }), T).totalDeviations).toBe(2);
@@ -120,8 +111,7 @@ describe('filtres', () => {
     expect(opts[0]).toBe('2026-11'); expect(opts).toContain('2025-12'); expect(opts).toContain('2025-06'); expect(opts).not.toContain('2027-01');
     expect(opts.length).toBe(13);
   });
-  it('filtre opérateur et poste', () => {
-    expect(computeStats(input, F({ operatorId: 'o1' }), T).totalDeviations).toBe(5);
-    expect(computeStats(input, F({ shiftId: 'nuit' }), T).totalDeviations).toBe(0);
+  it('toutes les fiches du jour comptent ensemble, avec ou sans ancien poste', () => {
+    expect(computeStats({ ...input, inspections: [i1, { ...i2, shiftId: 'nuit' }, { ...i3, shiftId: 'jour' }] }, F(), T).inspectionsCount).toBe(3);
   });
 });

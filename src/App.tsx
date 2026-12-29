@@ -12,8 +12,6 @@ import Constats from './pages/Constats';
 import ConstatDetail from './pages/ConstatDetail';
 import Machines from './pages/Machines';
 import MachineDetail from './pages/MachineDetail';
-import Operateurs from './pages/Operateurs';
-import OperateurDetail from './pages/OperateurDetail';
 import ExportPage from './pages/Export';
 import Parametres from './pages/Parametres';
 import Setup from './pages/Setup';
@@ -77,8 +75,6 @@ export default function App() {
             <Route path="constats/:id" element={<ConstatDetail />} />
             <Route path="machines" element={<Machines />} />
             <Route path="machines/:id" element={<MachineDetail />} />
-            <Route path="operateurs" element={<Operateurs />} />
-            <Route path="operateurs/:id" element={<OperateurDetail />} />
             <Route path="export" element={<ExportPage />} />
             <Route path="parametres" element={<Parametres />} />
             <Route path="*" element={<Navigate to="/" replace />} />

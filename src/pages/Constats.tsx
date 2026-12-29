@@ -34,7 +34,7 @@ export default function Constats() {
 
   const nq = norm(q.trim());
   const scope = data.constats.filter((c) => (!f.month || c.date.startsWith(f.month)) && (!f.zone || c.zoneId === f.zone));
-  const match = (c: Constat, more: string[] = []) => !nq || norm([c.ref, machineOf(c), c.zoneName, c.description, typesText(c), c.article, c.lot, c.contenaire, ...c.operatorNames, ...c.decision, ...more].join(' ')).includes(nq);
+  const match = (c: Constat, more: string[] = []) => !nq || norm([c.ref, machineOf(c), c.zoneName, c.description, typesText(c), c.article, c.lot, c.contenaire, ...c.decision, ...more].join(' ')).includes(nq);
   const list = scope.filter((c) => (!f.statut || c.status === f.statut) && match(c, [...c.actions, ...c.finales].flatMap((a) => [a.cause, a.action, a.responsable])))
     .sort((a, b) => (b.date + b.time + b.ref).localeCompare(a.date + a.time + a.ref));
   const allRows = actionRows(scope);

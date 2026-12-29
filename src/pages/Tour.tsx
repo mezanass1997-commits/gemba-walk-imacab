@@ -1,73 +1,64 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CheckCircle2, Circle, AlertTriangle, Plus, Search, User, Flag, RotateCcw, FileSpreadsheet, Factory, Loader2, ClipboardList, Check, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { CheckCircle2, Circle, AlertTriangle, Plus, Search, Flag, RotateCcw, FileSpreadsheet, Factory, Loader2, ClipboardList, ChevronLeft, ChevronRight } from 'lucide-react';
 import { db } from '../db';
-import { useData, useShifts, currentShift, type AppData } from '../hooks';
-import { Modal, ProgressBar, useConfirm, useToast, Empty, Segmented } from '../components/ui';
+import { useData, type AppData } from '../hooks';
+import { Modal, ProgressBar, useConfirm, useToast, Empty } from '../components/ui';
 import DeviationForm from '../components/DeviationForm';
 import { DeviationCard, DeviationDetail } from '../components/DeviationViews';
 import { CategoryDonut } from '../components/Charts';
-import { getOrCreateInspection, markCompliant, roundId, setInspectionOperators, setRoundStatus, ensureRound, deleteInspection } from '../lib/repo';
+import { getOrCreateInspection, mainInspection, markCompliant, roundId, setRoundStatus, ensureRound, deleteInspection } from '../lib/repo';
 import { canEditRecord } from '../lib/session';
-import { opIdsOf } from '../lib/operators';
 import { participantsOf } from '../lib/participants';
 import { Participants } from '../components/Participants';
 import { computeStats, EMPTY_FILTERS } from '../lib/stats';
-import type { Deviation, Inspection, Machine, Shift } from '../types';
-import { HEBDO, mondayOf, weekLabel, weekShort, type TourKind } from '../lib/hebdo';
+import type { Deviation, Inspection, Shift } from '../types';
+import { DAY, HEBDO, inTour, mondayOf, weekLabel, weekShort, type TourKind } from '../lib/hebdo';
 import { addDays, cx, fmtPct, frDate, frDateLong, norm, toISODate, today } from '../lib/utils';
 import { isCritical } from '../lib/defaults';
 
-/** Tour de ligne : journalière (date + poste) ou hebdomadaire (une par semaine, date = lundi) */
+/** Saisie : suivi journalier (une fiche par machine et par jour) ou Gemba Walk (une par semaine, date = lundi) */
 export default function Tour({ kind = 'jour' }: { kind?: TourKind }) {
   const hebdo = kind === 'hebdo';
   const data = useData(kind);
-  const dayShifts = useShifts();
-  const shifts = hebdo ? [HEBDO] : dayShifts;
+  const tour = hebdo ? HEBDO : DAY;
   const [date, setDate] = useState(hebdo ? mondayOf(today()) : today());
-  const [shiftId, setShiftId] = useState<string>(() => (hebdo ? HEBDO.id : currentShift(shifts).id));
-  const shift = shifts.find((s) => s.id === shiftId) ?? shifts[0];
   const [zone, setZone] = useState('');
   const [q, setQ] = useState('');
   const [sheet, setSheet] = useState<string | null>(null);
   const [summary, setSummary] = useState(false);
   const confirm = useConfirm();
-  const rid = shift ? roundId(date, shift.id) : '';
-  const round = useLiveQuery(() => (rid ? db.rounds.get(rid) : undefined), [rid]);
+  const rid = roundId(date, tour.id);
+  const round = useLiveQuery(() => db.rounds.get(rid), [rid]);
 
-  const insps = useMemo(() => data.inspections.filter((i) => i.date === date && i.shiftId === shift?.id), [data.inspections, date, shift?.id]);
-  const inspByMachine = useMemo(() => new Map(insps.map((i) => [i.machineId, i])), [insps]);
-  const devCount = useMemo(() => {
-    const ids = new Set(insps.map((i) => i.id)); const m = new Map<string, { n: number; crit: number }>();
-    data.deviations.forEach((d) => { if (ids.has(d.inspectionId)) { const c = m.get(d.inspectionId) ?? { n: 0, crit: 0 }; c.n++; if (isCritical(d.severity)) c.crit++; m.set(d.inspectionId, c); } });
+  const insps = useMemo(() => data.inspections.filter((i) => inTour(i, date, tour)), [data.inspections, date, tour]);
+  // Une seule fiche par machine ; les jours saisis autrefois par poste en ont plusieurs, comptées ensemble
+  const byMachine = useMemo(() => {
+    const devs = new Map<string, Deviation[]>();
+    data.deviations.forEach((d) => { const l = devs.get(d.inspectionId); if (l) l.push(d); else devs.set(d.inspectionId, [d]); });
+    const m = new Map<string, { list: Inspection[]; n: number; crit: number; done: boolean }>();
+    for (const i of insps) {
+      const e = m.get(i.machineId) ?? { list: [], n: 0, crit: 0, done: false }, l = devs.get(i.id) ?? [];
+      e.list.push(i); e.n += l.length; e.crit += l.filter((d) => isCritical(d.severity)).length; e.done ||= i.status !== 'en_cours'; m.set(i.machineId, e);
+    }
     return m;
   }, [data.deviations, insps]);
 
-  const machines = data.machines.filter((m) => m.active || inspByMachine.has(m.id));
+  const machines = data.machines.filter((m) => m.active || byMachine.has(m.id));
   const visible = machines.filter((m) => (!zone || m.zoneId === zone) && (!q || norm(`${m.code} ${m.name} ${m.type}`).includes(norm(q))));
   const activeMachines = data.machines.filter((m) => m.active);
-  const doneCount = activeMachines.filter((m) => { const i = inspByMachine.get(m.id); return i && i.status !== 'en_cours'; }).length;
-  const totalDevs = insps.reduce((s, i) => s + (devCount.get(i.id)?.n ?? 0), 0);
+  const doneCount = activeMachines.filter((m) => byMachine.get(m.id)?.done).length;
+  const totalDevs = [...byMachine.values()].reduce((s, e) => s + e.n, 0);
   const completion = activeMachines.length ? (doneCount / activeMachines.length) * 100 : 0;
 
-  const assignedOps = (m: Machine) => data.operators.filter((o) => o.active && o.machineIds.includes(m.id));
-  const lastOps = useMemo(() => lastOperatorByMachine(data.inspections, shift?.id ?? '', date), [data.inspections, shift?.id, date]);
-  const cardOperator = (m: Machine, i?: Inspection) => {
-    if (i?.operatorName) return i.operatorName;
-    const last = (lastOps.get(m.id) ?? []).map((id) => data.operators.find((o) => o.id === id && o.active)?.name).filter(Boolean);
-    if (last.length) return last.join(', ');
-    const a = assignedOps(m);
-    return a.length === 1 ? a[0].name : a.length ? `${a.length} opérateurs affectés` : '';
-  };
   const zoneName = (id: string | null) => data.zones.find((z) => z.id === id)?.name ?? '';
 
   async function finish() {
-    if (!shift) return;
     const left = activeMachines.length - doneCount;
-    if (left > 0 && !(await confirm({ title: hebdo ? 'Terminer la tour hebdomadaire ?' : 'Terminer la Tour de Ligne ?', message: <><b>{left}</b> machine(s) active(s) n'ont pas encore été inspectées. Vous pourrez toujours compléter l'inspection plus tard.</>, confirmLabel: 'Terminer' }))) return;
-    await ensureRound(date, shift);
-    await setRoundStatus(roundId(date, shift.id), 'terminee');
+    if (left > 0 && !(await confirm({ title: hebdo ? 'Terminer le Gemba Walk ?' : 'Terminer le suivi du jour ?', message: <><b>{left}</b> machine(s) active(s) n'ont pas encore été inspectées. Vous pourrez toujours compléter l'inspection plus tard.</>, confirmLabel: 'Terminer' }))) return;
+    await ensureRound(date, tour);
+    await setRoundStatus(rid, 'terminee');
     setSummary(true);
   }
 
@@ -78,15 +69,14 @@ export default function Tour({ kind = 'jour' }: { kind?: TourKind }) {
       {hebdo ? <WeekPicker week={date} onChange={setDate} /> : <>
       <div className="flex items-center justify-between gap-2 mb-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Tour de ligne</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">Suivi journalier</h1>
           <div className="text-sm text-slate-500 dark:text-slate-400 capitalize">{frDateLong(date)}</div>
         </div>
         <input type="date" className="input !w-auto !py-2" value={date} max={today()} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Date d'inspection" data-testid="tour-date" />
       </div>
-      <div className="mb-3"><Segmented value={shiftId} onChange={setShiftId} options={shifts.map((s) => ({ id: s.id, label: s.name }))} testid="tour-shift" /></div>
       </>}
 
-      {shift && <Participants key={rid} date={date} shift={shift} insps={insps} all={data.inspections} people={data.allInspections} round={round} />}
+      <Participants key={rid} date={date} tour={tour} insps={insps} all={data.inspections} people={data.allInspections} round={round} />
 
       <div className="card p-4 mb-3">
         <div className="flex items-end justify-between mb-2">
@@ -102,7 +92,7 @@ export default function Tour({ kind = 'jour' }: { kind?: TourKind }) {
         <ProgressBar value={completion} />
         {round?.status === 'terminee' && (
           <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 px-3 py-2 text-sm font-semibold">
-            <span className="flex items-center gap-1.5"><Flag size={16} />Tour terminée{round.completedAt ? `${hebdo ? ` le ${frDate(toISODate(new Date(round.completedAt)))}` : ''} à ${new Date(round.completedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''}</span>
+            <span className="flex items-center gap-1.5"><Flag size={16} />{hebdo ? 'Gemba Walk terminé' : 'Suivi terminé'}{round.completedAt ? `${hebdo ? ` le ${frDate(toISODate(new Date(round.completedAt)))}` : ''} à ${new Date(round.completedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''}</span>
             <span className="flex gap-1">
               <button className="underline" onClick={() => setSummary(true)}>Résumé</button>·
               <button className="underline" onClick={() => setRoundStatus(round.id, 'en_cours')}>Rouvrir</button>
@@ -112,7 +102,7 @@ export default function Tour({ kind = 'jour' }: { kind?: TourKind }) {
       </div>
 
       {data.machines.length === 0 ? (
-        <Empty icon={<Factory size={40} />} title="Aucune machine configurée" text="Ajoutez les machines de votre zone de production pour commencer la tour de ligne."
+        <Empty icon={<Factory size={40} />} title="Aucune machine configurée" text="Ajoutez les machines de votre zone de production pour commencer le suivi."
           action={<Link to="/configuration" className="btn-primary">Configurer mes machines</Link>} />
       ) : (<>
         <div className="flex gap-2 mb-3">
@@ -129,10 +119,8 @@ export default function Tour({ kind = 'jour' }: { kind?: TourKind }) {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5" data-testid="machine-cards">
           {visible.map((m) => {
-            const i = inspByMachine.get(m.id);
-            const c = i ? devCount.get(i.id) : undefined;
-            const op = cardOperator(m, i);
-            const state = !i ? 'todo' : i.status === 'conforme' ? 'ok' : c?.n ? (c.crit ? 'crit' : 'dev') : 'progress';
+            const c = byMachine.get(m.id);
+            const state = !c ? 'todo' : c.n ? (c.crit ? 'crit' : 'dev') : c.done ? 'ok' : 'progress';
             const styles = {
               todo: 'border-l-slate-300 dark:border-l-ink-700',
               progress: 'border-l-brand-500',
@@ -150,7 +138,7 @@ export default function Tour({ kind = 'jour' }: { kind?: TourKind }) {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="font-bold truncate">{m.code && <span className="text-slate-500 font-semibold mr-1">{m.code}</span>}{m.name}</div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate flex items-center gap-1"><User size={12} />{op || 'Opérateur non défini'}{zoneName(m.zoneId) && ` · ${zoneName(m.zoneId)}`}</div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{[m.type, zoneName(m.zoneId)].filter(Boolean).join(' · ')}</div>
                 </div>
                 <span className={cx('text-[11px] font-bold uppercase rounded-md px-2 py-1 shrink-0',
                   state === 'todo' && 'bg-slate-100 text-slate-500 dark:bg-ink-800', state === 'progress' && 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300',
@@ -165,14 +153,12 @@ export default function Tour({ kind = 'jour' }: { kind?: TourKind }) {
         {visible.length === 0 && <p className="text-center text-slate-500 py-8">Aucune machine ne correspond.</p>}
 
         <div className="sticky bottom-[76px] lg:bottom-4 mt-4 z-20">
-          <button className="btn-primary w-full !min-h-[56px] text-base shadow-lg" onClick={finish} data-testid="finish-tour"><Flag size={20} />{hebdo ? 'Terminer la tour hebdomadaire' : 'Terminer la Tour de Ligne'}</button>
+          <button className="btn-primary w-full !min-h-[56px] text-base shadow-lg" onClick={finish} data-testid="finish-tour"><Flag size={20} />{hebdo ? 'Terminer le Gemba Walk' : 'Terminer le suivi du jour'}</button>
         </div>
       </>)}
 
-      {sheet && shift && (
-        <MachineSheet machineId={sheet} date={date} shift={shift} data={data} inspection={inspByMachine.get(sheet) ?? null} lastOperatorIds={lastOps.get(sheet) ?? []} onClose={() => setSheet(null)} />
-      )}
-      {summary && shift && <RoundSummary date={date} shift={shift} data={data} onClose={() => setSummary(false)} />}
+      {sheet && <MachineSheet machineId={sheet} date={date} tour={tour} data={data} inspections={byMachine.get(sheet)?.list ?? []} onClose={() => setSheet(null)} />}
+      {summary && <RoundSummary date={date} tour={tour} data={data} onClose={() => setSummary(false)} />}
     </div>
   );
 }
@@ -192,107 +178,45 @@ function WeekPicker({ week, onChange }: { week: string; onChange: (w: string) =>
   );
 }
 
-/** Derniers opérateurs relevés sur chaque machine pour ce poste (avant la date affichée) */
-function lastOperatorByMachine(insps: Inspection[], shiftId: string, date: string) {
-  const m = new Map<string, { d: string; ops: string[] }>();
-  for (const i of insps) {
-    if (i.shiftId !== shiftId || i.date >= date || !opIdsOf(i).length) continue;
-    const cur = m.get(i.machineId);
-    if (!cur || i.date + i.updatedAt > cur.d) m.set(i.machineId, { d: i.date + i.updatedAt, ops: opIdsOf(i) });
-  }
-  return new Map([...m].map(([k, v]) => [k, v.ops]));
-}
-
-function MachineSheet({ machineId, date, shift, data, inspection, lastOperatorIds, onClose }: { machineId: string; date: string; shift: Shift; data: AppData; inspection: Inspection | null; lastOperatorIds: string[]; onClose: () => void }) {
+function MachineSheet({ machineId, date, tour, data, inspections, onClose }: { machineId: string; date: string; tour: Shift; data: AppData; inspections: Inspection[]; onClose: () => void }) {
   const toast = useToast();
   const confirm = useConfirm();
   const m = data.machines.find((x) => x.id === machineId)!;
-  const periodText = shift.id === HEBDO.id ? 'cette semaine' : 'ce poste';
-  const assigned = data.operators.filter((o) => o.active && o.machineIds.includes(m.id));
-  // Pré-sélection : opérateurs de l'inspection, sinon ceux du même poste la dernière fois, sinon l'unique opérateur affecté
-  const [opIds, setOpIds] = useState<string[]>(() => {
-    if (inspection) return opIdsOf(inspection);
-    const last = lastOperatorIds.filter((id) => data.operators.some((o) => o.id === id && o.active));
-    return last.length ? last : assigned.length === 1 ? [assigned[0].id] : [];
-  });
+  const hebdo = tour.id === HEBDO.id;
+  const inspection = mainInspection(inspections, tour);
+  const ids = new Set(inspections.map((i) => i.id));
   const [form, setForm] = useState<Inspection | null>(null);
   const [detail, setDetail] = useState<Deviation | null>(null);
-  const devs = data.deviations.filter((d) => inspection && d.inspectionId === inspection.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const ops = data.operators.filter((o) => o.active || opIds.includes(o.id));
-  const onMachine = ops.filter((o) => o.machineIds.includes(m.id));
-  const others = ops.filter((o) => !o.machineIds.includes(m.id));
-  const nameOf = (id: string) => data.operators.find((o) => o.id === id)?.name ?? inspection?.operatorNames?.[inspection.operatorIds?.indexOf(id) ?? -1] ?? '';
+  const devs = data.deviations.filter((d) => ids.has(d.inspectionId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const conforme = devs.length === 0 && inspections.some((i) => i.status === 'conforme');
   const catColor = (id: string) => data.categories.find((c) => c.id === id)?.color;
 
-  // Un ou plusieurs opérateurs sur la machine : chaque appui ajoute ou retire l'opérateur.
-  // Les enregistrements se suivent (appuis rapides) : le dernier choix est toujours celui qui reste.
-  const saving = useRef<Promise<unknown>>(Promise.resolve());
-  function toggleOp(id: string) {
-    const next = opIds.includes(id) ? opIds.filter((x) => x !== id) : [...opIds, id];
-    setOpIds(next);
-    saving.current = saving.current.catch(() => undefined).then(async () => {
-      const i = await getOrCreateInspection(date, shift, m, next);
-      await setInspectionOperators(i.id, next);
-    }).catch((e) => toast((e as Error).message || 'Erreur lors de l’enregistrement', 'error'));
-  }
-  async function addDeviation() { await saving.current; setForm(await getOrCreateInspection(date, shift, m, opIds)); }
+  async function addDeviation() { setForm(await getOrCreateInspection(date, tour, m)); }
   async function compliant() {
-    await saving.current;
-    const i = await getOrCreateInspection(date, shift, m, opIds);
-    await markCompliant(i.id); toast(`${m.name} : conforme`); onClose();
+    try { const i = await getOrCreateInspection(date, tour, m); await markCompliant(i.id); toast(`${m.name} : conforme`); onClose(); }
+    catch (e) { toast((e as Error).message, 'error'); }
   }
   async function resetInspection() {
-    if (!inspection) return;
-    if (await confirm({ title: "Annuler l'inspection ?", message: devs.length ? <>Les <b>{devs.length}</b> écart(s) enregistrés sur cette machine pour {periodText} seront supprimés.</> : "La machine repassera à l'état « À inspecter ».", confirmLabel: 'Annuler l’inspection', danger: true })) {
-      await deleteInspection(inspection.id); toast('Inspection annulée', 'info'); onClose();
+    if (await confirm({ title: "Annuler l'inspection ?", message: devs.length ? <>Les <b>{devs.length}</b> écart(s) enregistrés sur cette machine {hebdo ? 'cette semaine' : 'ce jour'} seront supprimés.</> : "La machine repassera à l'état « À inspecter ».", confirmLabel: 'Annuler l’inspection', danger: true })) {
+      for (const i of inspections) await deleteInspection(i.id); toast('Inspection annulée', 'info'); onClose();
     }
   }
 
   return (
     <>
-      <Modal open={!form && !detail} onClose={onClose} title={<>{m.code && <span className="text-slate-500 mr-1">{m.code}</span>}{m.name}<div className="text-sm font-medium text-slate-500">{[m.type, data.zones.find((z) => z.id === m.zoneId)?.name, shift.id === HEBDO.id ? weekShort(date) : shift.name].filter(Boolean).join(' · ')}</div></>}
+      <Modal open={!form && !detail} onClose={onClose} title={<>{m.code && <span className="text-slate-500 mr-1">{m.code}</span>}{m.name}<div className="text-sm font-medium text-slate-500">{[m.type, data.zones.find((z) => z.id === m.zoneId)?.name, hebdo ? weekShort(date) : frDate(date)].filter(Boolean).join(' · ')}</div></>}
         footer={<div className="w-full flex flex-col gap-2">
           <button className="btn-primary w-full !min-h-[56px] text-base" onClick={addDeviation} data-testid="add-deviation"><Plus size={22} />Ajouter un écart</button>
-          {devs.length === 0 && inspection?.status !== 'conforme' && <button className="btn-success w-full" onClick={compliant} data-testid="mark-compliant"><CheckCircle2 size={20} />Conforme – aucun écart</button>}
+          {devs.length === 0 && !conforme && <button className="btn-success w-full" onClick={compliant} data-testid="mark-compliant"><CheckCircle2 size={20} />Conforme – aucun écart</button>}
         </div>}>
-        <div className="mb-4">
-          <span className="label">Opérateurs sur la machine <span className="font-medium text-slate-500">(un ou plusieurs)</span></span>
-          {onMachine.length > 0 && (
-            <div className="grid grid-cols-2 gap-2 mb-2" data-testid="sheet-operator-buttons">
-              {onMachine.map((o) => (
-                <button type="button" key={o.id} onClick={() => toggleOp(o.id)} aria-pressed={opIds.includes(o.id)}
-                  className={cx('min-h-[52px] rounded-xl border-2 px-3 py-1.5 text-left transition flex items-center gap-2', opIds.includes(o.id) ? 'bg-brand-600 border-brand-600 text-white' : 'border-slate-200 dark:border-ink-700 bg-white dark:bg-ink-850')}>
-                  <div className="min-w-0 flex-1">
-                    <div className="font-bold text-sm leading-tight">{o.name}</div>
-                    {o.matricule && <div className={cx('text-xs', opIds.includes(o.id) ? 'text-brand-100' : 'text-slate-500')}>Mat. {o.matricule}</div>}
-                  </div>
-                  {opIds.includes(o.id) && <Check size={18} className="shrink-0" />}
-                </button>
-              ))}
-            </div>
-          )}
-          {opIds.some((id) => !onMachine.some((o) => o.id === id)) && (
-            <div className="flex flex-wrap gap-1.5 mb-2" data-testid="sheet-operator-extra">
-              {opIds.filter((id) => !onMachine.some((o) => o.id === id)).map((id) => (
-                <button type="button" key={id} className="chip-on !min-h-[40px]" onClick={() => toggleOp(id)} aria-label={`Retirer ${nameOf(id)}`}>{nameOf(id)}<X size={16} /></button>
-              ))}
-            </div>
-          )}
-          <select className="input" value="" onChange={(e) => e.target.value && toggleOp(e.target.value)} data-testid="sheet-operator" aria-label="Autre opérateur">
-            <option value="">{onMachine.length ? '+ Autre opérateur (remplaçant)…' : '+ Choisir un opérateur'}</option>
-            {others.filter((o) => !opIds.includes(o.id)).map((o) => <option key={o.id} value={o.id}>{o.name}{o.matricule ? ` (${o.matricule})` : ''}</option>)}
-          </select>
-          <span className="block text-xs text-slate-500 mt-1.5" data-testid="sheet-operator-sel">{opIds.length ? <><b className="text-slate-700 dark:text-slate-200">{opIds.length > 1 ? `${opIds.length} sélectionnés : ` : 'Sélectionné : '}{opIds.map(nameOf).filter(Boolean).join(', ')}</b>{opIds.length > 1 && ' · les écarts comptent pour chacun'}</> : 'Aucun opérateur sélectionné. Touchez un ou plusieurs noms.'}</span>
-        </div>
-
-        {inspection?.status === 'conforme' && (
+        {conforme && (
           <div className="rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 p-3 font-semibold flex items-center gap-2 mb-3"><CheckCircle2 size={20} />Machine inspectée – conforme, aucun écart.</div>
         )}
         <div className="section-title mb-2">Écarts enregistrés ({devs.length})</div>
-        {devs.length === 0 ? <p className="text-sm text-slate-500 mb-2">Aucun écart enregistré sur cette machine pour {periodText}.</p> : (
+        {devs.length === 0 ? <p className="text-sm text-slate-500 mb-2">Aucun écart enregistré sur cette machine {hebdo ? 'cette semaine' : 'ce jour'}.</p> : (
           <div className="space-y-2">{devs.map((d) => <DeviationCard key={d.id} d={d} compact color={catColor(d.categoryId)} onOpen={() => setDetail(d)} />)}</div>
         )}
-        {inspection && canEditRecord(inspection) && devs.every((d) => canEditRecord(d)) && <button className="btn-ghost w-full mt-3 text-sm text-slate-500" onClick={resetInspection}><RotateCcw size={16} />Annuler l'inspection de cette machine</button>}
+        {inspection && inspections.every((i) => canEditRecord(i)) && devs.every((d) => canEditRecord(d)) && <button className="btn-ghost w-full mt-3 text-sm text-slate-500" onClick={resetInspection}><RotateCcw size={16} />Annuler l'inspection de cette machine</button>}
       </Modal>
       <DeviationForm open={!!form} inspection={form} categories={data.categories} onClose={() => setForm(null)} />
       <DeviationDetail d={detail} categories={data.categories} onClose={() => setDetail(null)} />
@@ -300,18 +224,18 @@ function MachineSheet({ machineId, date, shift, data, inspection, lastOperatorId
   );
 }
 
-function RoundSummary({ date, shift, data, onClose }: { date: string; shift: Shift; data: AppData; onClose: () => void }) {
+function RoundSummary({ date, tour, data, onClose }: { date: string; tour: Shift; data: AppData; onClose: () => void }) {
   const nav = useNavigate();
-  const hebdo = shift.id === HEBDO.id;
-  const stats = computeStats(data, { ...EMPTY_FILTERS, period: 'custom', from: date, to: date, shiftId: shift.id }, today());
+  const hebdo = tour.id === HEBDO.id;
+  const stats = computeStats(data, { ...EMPTY_FILTERS, period: 'custom', from: date, to: date }, today());
   const doneIds = new Set(stats.insps.filter((i) => i.status !== 'en_cours').map((i) => i.machineId));
   const missing = data.machines.filter((m) => m.active && !doneIds.has(m.id));
   const who = participantsOf(stats.insps);
   return (
-    <Modal open onClose={onClose} wide title={<>{hebdo ? 'Résumé de la tour hebdomadaire' : 'Résumé de la Tour de Ligne'}<div className={cx('text-sm font-medium text-slate-500', !hebdo && 'capitalize')}>{hebdo ? weekLabel(date) : `${frDateLong(date)} · ${shift.name}`}</div></>}
+    <Modal open onClose={onClose} wide title={<>{hebdo ? 'Résumé du Gemba Walk' : 'Résumé du suivi journalier'}<div className={cx('text-sm font-medium text-slate-500', !hebdo && 'capitalize')}>{hebdo ? weekLabel(date) : frDateLong(date)}</div></>}
       footer={<>
         <button className="btn-secondary flex-1" onClick={onClose}>Fermer</button>
-        <button className="btn-primary flex-1" onClick={() => nav(hebdo ? `/hebdo/rapport?semaine=${date}` : `/export?date=${date}&shift=${shift.id}`)} data-testid="summary-report"><FileSpreadsheet size={18} />{hebdo ? 'Rapport' : 'Rapport Excel'}</button>
+        <button className="btn-primary flex-1" onClick={() => nav(hebdo ? `/hebdo/rapport?semaine=${date}` : `/export?date=${date}`)} data-testid="summary-report"><FileSpreadsheet size={18} />Rapport</button>
       </>}>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4" data-testid="summary-kpis">
         {[['Machines inspectées', `${stats.inspectedMachines}/${stats.totalMachines}`], ['Réalisation', fmtPct(stats.completion, 0)], ['Écarts', stats.totalDeviations], ['Critiques', stats.criticalDeviations]].map(([k, v]) => (
@@ -325,7 +249,7 @@ function RoundSummary({ date, shift, data, onClose }: { date: string; shift: Shi
         <div className="section-title mt-5 mb-2">Machines avec écarts</div>
         <ul className="divide-y divide-slate-100 dark:divide-ink-800">
           {stats.byMachine.filter((m) => m.total > 0).map((m) => (
-            <li key={m.machineId} className="py-2 flex justify-between text-sm"><span className="font-semibold">{m.name} <span className="text-slate-500 font-normal">{m.operators.join(', ')}</span></span>
+            <li key={m.machineId} className="py-2 flex justify-between text-sm"><span className="font-semibold">{m.name}</span>
               <span className="font-bold tabular-nums">{m.total}{m.critical > 0 && <span className="text-red-600"> · {m.critical} crit.</span>}</span></li>
           ))}
         </ul>

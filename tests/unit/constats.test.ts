@@ -7,7 +7,7 @@ import { addConstatPhotos, createConstat, deleteAction, deleteConstat, removeCon
 import { today } from '../../src/lib/utils';
 import type { Profile } from '../../src/types';
 
-const info: ConstatInfo = { date: '2026-12-26', time: '08:30', machineId: 'm1', machineCode: 'EXT-01', machineName: 'Extrudeuse 1', zoneId: 'z1', zoneName: 'Extrusion', operatorIds: ['o1'], operatorNames: ['Ali'],
+const info: ConstatInfo = { date: '2026-12-26', time: '08:30', machineId: 'm1', machineCode: 'EXT-01', machineName: 'Extrudeuse 1', zoneId: 'z1', zoneName: 'Extrusion',
   article: 'U1000', lot: 'L1', contenaire: 'C3', quantite: 42.5, types: ['PVC', 'Autre'], typeAutre: 'Mélange', posNum: ['1', '2', '3'], posSpec: ['', '', ''], description: 'Purge de démarrage' };
 beforeEach(async () => { await db.open(); onLocalChange(null); await resetAllData(); });
 afterEach(() => onLocalChange(null));

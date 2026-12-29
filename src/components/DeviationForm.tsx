@@ -75,7 +75,7 @@ export default function DeviationForm({ open, onClose, inspection, categories, e
   }
 
   return (
-    <Modal open={open} onClose={onClose} title={<>{editing ? 'Modifier l’écart' : 'Nouvel écart'}<div className="text-sm font-medium text-slate-500">{inspection?.machineName}{inspection?.operatorName ? ` · ${inspection.operatorName}` : ''}</div></>}
+    <Modal open={open} onClose={onClose} title={<>{editing ? 'Modifier l’écart' : 'Nouvel écart'}<div className="text-sm font-medium text-slate-500">{inspection?.machineName}</div></>}
       footer={<>
         {!editing && <button className="btn-secondary flex-1" disabled={busy} onClick={() => submit(true)} data-testid="dev-save-new"><Plus size={18} />Enreg. + nouveau</button>}
         <button className="btn-primary flex-1" disabled={busy} onClick={() => submit(false)} data-testid="dev-save"><Save size={18} />Enregistrer</button>

@@ -2,19 +2,18 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { db } from '../../src/db';
 import { buildBackup, restoreBackup, validateBackup, resetAllData } from '../../src/lib/backup';
-import { saveMachine, saveOperator, getOrCreateInspection, saveDeviation, deleteDeviation, deleteInspection, resolveDeviation, setInspectionOperator, setInspectionOperators, historyCount, markCompliant } from '../../src/lib/repo';
-import { DEFAULT_SHIFTS } from '../../src/lib/defaults';
+import { saveMachine, getOrCreateInspection, saveDeviation, deleteDeviation, deleteInspection, resolveDeviation, historyCount, markCompliant } from '../../src/lib/repo';
+import { DAY } from '../../src/lib/hebdo';
 import { computeStats, EMPTY_FILTERS } from '../../src/lib/stats';
 
 beforeEach(async () => { await db.open(); await resetAllData(); });
 
 describe('repository', () => {
-  it('crée inspection + plusieurs écarts, références séquentielles, changement d’opérateur, suppression', async () => {
+  it('crée inspection + plusieurs écarts, références séquentielles, suppression', async () => {
     const mid = await saveMachine({ code: 'EXT-01', name: 'Extrudeuse 1' });
-    const o1 = await saveOperator({ name: 'Ali' }); const o2 = await saveOperator({ name: 'Sara' });
     const m = (await db.machines.get(mid))!;
-    const i = await getOrCreateInspection('2026-11-27', DEFAULT_SHIFTS[0], m, o1);
-    const again = await getOrCreateInspection('2026-11-27', DEFAULT_SHIFTS[0], m, o1);
+    const i = await getOrCreateInspection('2026-11-27', DAY, m);
+    const again = await getOrCreateInspection('2026-11-27', DAY, m);
     expect(again.id).toBe(i.id);
     const base = { categoryId: 'cat-5s', title: 'Sol sale', description: '', severity: '25' as const, status: 'ouvert' as const, correctiveAction: '', responsible: '', resolutionDate: '', time: '08:00' };
     const d1 = await saveDeviation(i, base);
@@ -25,8 +24,9 @@ describe('repository', () => {
     await saveDeviation(i, { ...base, title: 'Zone encombrée', status: 'resolu' }, d1);
     const e = (await db.deviations.get(d1))!;
     expect(e.title).toBe('Zone encombrée'); expect(e.resolutionDate).toBe('2026-11-27');
-    await setInspectionOperator(i.id, o2);
-    expect((await db.deviations.where('inspectionId').equals(i.id).toArray()).every((d) => d.operatorName === 'Sara')).toBe(true);
+    expect(await historyCount(mid)).toBe(1);
+    // plus aucun opérateur ni poste sur les nouvelles fiches
+    for (const r of [i, e]) { expect(Object.keys(r).some((k) => k.startsWith('operator'))).toBe(false); expect(r.shiftId).toBe('jour'); }
     await expect(markCompliant(i.id)).rejects.toThrow();
     await deleteDeviation(d1); await deleteDeviation(d2);
     expect((await db.inspections.get(i.id))!.status).toBe('en_cours');
@@ -35,41 +35,35 @@ describe('repository', () => {
   });
 });
 
-describe('plusieurs opérateurs sur une machine', () => {
-  it('l’écart et l’inspection comptent pour chaque opérateur, changement répercuté sur les écarts', async () => {
-    const mid = await saveMachine({ code: 'DEV-01', name: 'Armeuse' });
-    const a = await saveOperator({ name: 'Ali', matricule: '1' }), b = await saveOperator({ name: 'Badr', matricule: '2' }), c = await saveOperator({ name: 'Chafik' });
-    const m = (await db.machines.get(mid))!;
-    const i = await getOrCreateInspection('2026-12-21', DEFAULT_SHIFTS[0], m, [a, b, a]);
-    expect(i.operatorIds).toEqual([a, b]); expect(i.operatorName).toBe('Ali, Badr'); expect(i.operatorId).toBe(a); expect(i.operatorMatricule).toBe('1, 2');
-    const base = { categoryId: 'cat-5s', title: 'Sol sale', description: '', severity: '100' as const, status: 'en_cours' as const, correctiveAction: '', responsible: '', resolutionDate: '', time: '08:00' };
-    const id = await saveDeviation(i, base);
-    expect((await db.deviations.get(id))!.operatorIds).toEqual([a, b]);
-    const st = async (f = {}) => computeStats({ deviations: await db.deviations.toArray(), inspections: await db.inspections.toArray(), machines: await db.machines.toArray(), operators: await db.operators.toArray(), categories: await db.categories.toArray() }, { ...EMPTY_FILTERS, period: 'all', ...f }, '2026-12-21');
-    let s = await st();
-    expect(s.totalDeviations).toBe(1); // un seul écart au total
-    expect(s.byOperator.map((o) => [o.name, o.total, o.inspections, o.critical])).toEqual([['Ali', 1, 1, 1], ['Badr', 1, 1, 1]]);
-    expect(s.operatorsInvolved).toBe(2); expect(s.byMachine[0].operators).toEqual(['Ali', 'Badr']);
-    expect((await st({ operatorId: b })).totalDeviations).toBe(1);
-    expect((await st({ operatorId: c })).totalDeviations).toBe(0);
-    // changement : Badr et Chafik
-    await setInspectionOperators(i.id, [b, c]);
-    expect((await db.deviations.get(id))!.operatorName).toBe('Badr, Chafik');
-    s = await st({ operatorId: a }); expect(s.totalDeviations).toBe(0);
-    expect(await historyCount('operator', c)).toBe(1);
-    // plus aucun opérateur
-    await setInspectionOperators(i.id, []);
-    expect((await st()).byOperator.map((o) => o.name)).toEqual(['Non renseigné']);
-    // ancienne donnée : un seul opérateur, sans liste
-    await db.deviations.update(id, { operatorIds: undefined, operatorNames: undefined, operatorId: c, operatorName: 'Chafik' });
-    expect((await st({ operatorId: c })).totalDeviations).toBe(1);
+describe('anciennes fiches (par poste, avec opérateurs)', () => {
+  const old = (id: string, shiftId: string, status: 'conforme' | 'ecarts' | 'en_cours', machineId: string) => ({ id, ref: 'INS-' + id, roundId: '2026-12-21|' + shiftId, date: '2026-12-21', shiftId, shiftName: shiftId, machineId, machineCode: '', machineName: 'Armeuse',
+    zoneId: null, zoneName: '', operatorId: 'o1', operatorName: 'Ali', operatorMatricule: '1', operatorIds: ['o1'], operatorNames: ['Ali'], participants: ['Chef'], status, createdAt: '', updatedAt: '' });
+  const base = { categoryId: 'cat-5s', title: 'Sol sale', description: '', severity: '100' as const, status: 'en_cours' as const, correctiveAction: '', responsible: '', resolutionDate: '', time: '08:00' };
+  it('un jour déjà saisi par poste continue sur la même fiche, le même choix sur tous les appareils', async () => {
+    const m = (await db.machines.get(await saveMachine({ code: '', name: 'Armeuse' })))!;
+    await db.inspections.bulkPut([old('b-nuit', 'nuit', 'en_cours', m.id), old('a-matin', 'matin', 'conforme', m.id)]);
+    const i = await getOrCreateInspection('2026-12-21', DAY, m);
+    expect(i.id).toBe('a-matin'); expect(await db.inspections.count()).toBe(2);
+    const d = (await db.deviations.get(await saveDeviation(i, base)))!;
+    expect(d.inspectionId).toBe('a-matin'); expect(d.operatorName).toBeUndefined();
+    // rien n'est effacé dans l'ancienne fiche
+    expect((await db.inspections.get('a-matin'))!.operatorName).toBe('Ali');
+    // un autre jour : une seule fiche du jour
+    const n = await getOrCreateInspection('2026-12-22', DAY, m); expect(n.shiftId).toBe('jour'); expect((await getOrCreateInspection('2026-12-22', DAY, m)).id).toBe(n.id);
+    const s = computeStats({ deviations: await db.deviations.toArray(), inspections: await db.inspections.toArray(), machines: [m], categories: await db.categories.toArray() }, { ...EMPTY_FILTERS, period: 'all' }, '2026-12-22');
+    expect([s.totalDeviations, s.criticalDeviations, s.inspectedMachines, s.completion]).toEqual([1, 1, 1, 100]);
+  });
+  it('les opérateurs déjà enregistrés restent dans la base et dans la sauvegarde', async () => {
+    await db.operators.put({ id: 'o1', name: 'Ali', matricule: '1', machineIds: ['m1'], zoneId: null, active: true, createdAt: '' });
+    const b = JSON.parse(JSON.stringify(await buildBackup())); await resetAllData(); expect(await db.operators.count()).toBe(0);
+    await restoreBackup(validateBackup(b).backup!, 'merge'); expect((await db.operators.get('o1'))!.machineIds).toEqual(['m1']);
   });
 });
 
 describe('photo état après', () => {
   it('solde un écart avec photo après, conserve la photo avant, nettoie les photos à la suppression', async () => {
     const mid = await saveMachine({ code: 'EXT-02', name: 'Extrudeuse 2' });
-    const i = await getOrCreateInspection('2026-12-10', DEFAULT_SHIFTS[0], (await db.machines.get(mid))!, null);
+    const i = await getOrCreateInspection('2026-12-10', DAY, (await db.machines.get(mid))!);
     const base = { categoryId: 'cat-5s', title: 'Câble au sol', description: '', severity: '50' as const, status: 'ouvert' as const, correctiveAction: '', responsible: '', resolutionDate: '', time: '09:00' };
     const id = await saveDeviation(i, { ...base, photoDataUrl: 'data:image/jpeg;base64,AVANT' });
     const before = (await db.deviations.get(id))!;

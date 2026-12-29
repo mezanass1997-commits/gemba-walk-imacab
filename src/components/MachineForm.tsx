@@ -37,7 +37,7 @@ export default function MachineForm({ open, onClose, machine, zones }: { open: b
           </select>
         </Field>
         <Field label="Description (facultatif)"><textarea className="input min-h-[70px]" value={f.description} onChange={(e) => set({ description: e.target.value })} /></Field>
-        <label className="flex items-center gap-3 py-2"><input type="checkbox" className="w-6 h-6 accent-brand-600" checked={f.active} onChange={(e) => set({ active: e.target.checked })} /><span className="font-semibold">Machine active (incluse dans la tour de ligne)</span></label>
+        <label className="flex items-center gap-3 py-2"><input type="checkbox" className="w-6 h-6 accent-brand-600" checked={f.active} onChange={(e) => set({ active: e.target.checked })} /><span className="font-semibold">Machine active (à auditer)</span></label>
         {err && <div className="text-red-600 font-semibold text-sm" role="alert">{err}</div>}
       </div>
     </Modal>

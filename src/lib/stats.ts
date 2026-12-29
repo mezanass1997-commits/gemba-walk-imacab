@@ -1,7 +1,6 @@
-import type { Category, Deviation, Inspection, Machine, Operator, Severity, DevStatus, CategoryKey } from '../types';
+import type { Category, Deviation, Inspection, Machine, Severity, DevStatus, CategoryKey } from '../types';
 import { pad, pct, addDays, parseISODate, toISODate } from './utils';
 import { isCritical } from './defaults';
-import { opIdsOf, opsOf } from './operators';
 import { isoWeek, mondayOf, weekLabel, weekShort, type TourKind } from './hebdo';
 
 export type Period = 'today' | 'yesterday' | 'week' | 'month' | 'monthpick' | 'weekpick' | 'custom' | 'all';
@@ -14,15 +13,13 @@ export interface Filters {
   to: string;
   machineId: string;
   zoneId: string;
-  operatorId: string;
-  shiftId: string;
   categoryId: string;
   severity: '' | Severity;
   status: '' | DevStatus | 'non_resolu';
 }
 
 export const EMPTY_FILTERS: Filters = {
-  period: 'today', month: '', week: '', from: '', to: '', machineId: '', zoneId: '', operatorId: '', shiftId: '', categoryId: '', severity: '', status: ''
+  period: 'today', month: '', week: '', from: '', to: '', machineId: '', zoneId: '', categoryId: '', severity: '', status: ''
 };
 
 export const PERIOD_LABELS: Record<Period, string> = {
@@ -59,9 +56,7 @@ export function filterInspections(list: Inspection[], f: Filters, todayStr: stri
   return list.filter((i) =>
     inRange(i.date, r) &&
     (!f.machineId || i.machineId === f.machineId) &&
-    (!f.zoneId || i.zoneId === f.zoneId) &&
-    (!f.operatorId || opIdsOf(i).includes(f.operatorId)) &&
-    (!f.shiftId || i.shiftId === f.shiftId));
+    (!f.zoneId || i.zoneId === f.zoneId));
 }
 
 export function filterDeviations(list: Deviation[], f: Filters, todayStr: string): Deviation[] {
@@ -70,8 +65,6 @@ export function filterDeviations(list: Deviation[], f: Filters, todayStr: string
     inRange(d.date, r) &&
     (!f.machineId || d.machineId === f.machineId) &&
     (!f.zoneId || d.zoneId === f.zoneId) &&
-    (!f.operatorId || opIdsOf(d).includes(f.operatorId)) &&
-    (!f.shiftId || d.shiftId === f.shiftId) &&
     (!f.categoryId || d.categoryId === f.categoryId) &&
     (!f.severity || d.severity === f.severity) &&
     (!f.status || (f.status === 'non_resolu' || f.status === 'en_cours' || f.status === 'ouvert' ? d.status !== 'resolu' : d.status === f.status)));
@@ -93,10 +86,6 @@ const emptyBuckets = (): Buckets => ({ s5: 0, nc: 0, dechets: 0, securite: 0, au
 export interface CategoryStat { id: string; name: string; color: string; count: number; pct: number; open: number; resolved: number; critical: number; }
 export interface MachineStat extends Buckets {
   machineId: string; code: string; name: string; zoneName: string; type: string;
-  operators: string[]; inspections: number; total: number; pct: number; open: number; critical: number;
-}
-export interface OperatorStat extends Buckets {
-  operatorId: string; name: string; matricule: string; machines: string[];
   inspections: number; total: number; pct: number; open: number; critical: number;
 }
 export interface Stats {
@@ -108,12 +97,10 @@ export interface Stats {
   totalDeviations: number;
   openDeviations: number;
   criticalDeviations: number;
-  operatorsInvolved: number;
   inspectionsCount: number;
   compliantInspections: number;
   byCategory: CategoryStat[];
   byMachine: MachineStat[];
-  byOperator: OperatorStat[];
   bySeverity: { id: Severity; count: number; pct: number }[];
   byStatus: { id: DevStatus; count: number; pct: number }[];
   byDay: { date: string; count: number }[];
@@ -124,7 +111,6 @@ export interface StatsInput {
   deviations: Deviation[];
   inspections: Inspection[];
   machines: Machine[];
-  operators: Operator[];
   categories: Category[];
 }
 
@@ -142,10 +128,6 @@ export function computeStats(input: StatsInput, f: Filters, todayStr: string): S
   const inspectedIds = new Set(done.map((i) => i.machineId).filter((id) => scopeIds.has(id)));
   const totalMachines = scopeMachines.length;
   const inspectedMachines = inspectedIds.size;
-
-  const operatorIds = new Set<string>();
-  done.forEach((i) => opIdsOf(i).forEach((id) => operatorIds.add(id)));
-  devs.forEach((d) => opIdsOf(d).forEach((id) => operatorIds.add(id)));
 
   // Catégories
   const catMap = new Map<string, CategoryStat>();
@@ -170,7 +152,7 @@ export function computeStats(input: StatsInput, f: Filters, todayStr: string): S
     let s = mMap.get(id);
     if (!s) {
       const m = machineById.get(id);
-      s = { machineId: id, code: m?.code ?? code, name: m?.name ?? name, zoneName, type: m?.type ?? '', operators: [], inspections: 0, total: 0, pct: 0, open: 0, critical: 0, ...emptyBuckets() };
+      s = { machineId: id, code: m?.code ?? code, name: m?.name ?? name, zoneName, type: m?.type ?? '', inspections: 0, total: 0, pct: 0, open: 0, critical: 0, ...emptyBuckets() };
       mMap.set(id, s);
     }
     return s;
@@ -178,47 +160,15 @@ export function computeStats(input: StatsInput, f: Filters, todayStr: string): S
   for (const i of done) {
     const s = ensureM(i.machineId, i.machineCode, i.machineName, zoneOf(i));
     s.inspections++;
-    for (const o of opsOf(i)) if (o.name && !s.operators.includes(o.name)) s.operators.push(o.name);
   }
   for (const d of devs) {
     const s = ensureM(d.machineId, d.machineCode, d.machineName, d.zoneName);
     s.total++; s[bucketOf(d.categoryKey)]++;
     if (d.status !== 'resolu') s.open++;
     if (isCritical(d.severity)) s.critical++;
-    for (const o of opsOf(d)) if (o.name && !s.operators.includes(o.name)) s.operators.push(o.name);
   }
   const byMachine = [...mMap.values()].map((m) => ({ ...m, pct: pct(m.total, total) }))
     .sort((a, b) => b.total - a.total || b.critical - a.critical || a.name.localeCompare(b.name));
-
-  // Opérateurs
-  const oMap = new Map<string, OperatorStat>();
-  const opById = new Map(input.operators.map((o) => [o.id, o]));
-  const ensureO = (id: string | null, name: string) => {
-    const key = id ?? '__none__';
-    let s = oMap.get(key);
-    if (!s) {
-      const o = id ? opById.get(id) : undefined;
-      s = { operatorId: key, name: o?.name ?? (name || 'Non renseigné'), matricule: o?.matricule ?? '', machines: [], inspections: 0, total: 0, pct: 0, open: 0, critical: 0, ...emptyBuckets() };
-      oMap.set(key, s);
-    }
-    return s;
-  };
-  // Plusieurs opérateurs sur la machine : l'inspection et l'écart comptent pour chacun
-  const refs = (r: Inspection | Deviation) => { const l = opsOf(r); return l.length ? l : [{ id: null, name: '' }]; };
-  for (const i of done) for (const o of refs(i)) {
-    const s = ensureO(o.id, o.name);
-    s.inspections++;
-    if (!s.machines.includes(i.machineName)) s.machines.push(i.machineName);
-  }
-  for (const d of devs) for (const o of refs(d)) {
-    const s = ensureO(o.id, o.name);
-    s.total++; s[bucketOf(d.categoryKey)]++;
-    if (d.status !== 'resolu') s.open++;
-    if (isCritical(d.severity)) s.critical++;
-    if (!s.machines.includes(d.machineName)) s.machines.push(d.machineName);
-  }
-  const byOperator = [...oMap.values()].map((o) => ({ ...o, pct: pct(o.total, total) }))
-    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
 
   const sevs: Severity[] = ['0', '25', '50', '75', '100'];
   const bySeverity = sevs.map((id) => { const c = devs.filter((d) => d.severity === id).length; return { id, count: c, pct: pct(c, total) }; });
@@ -240,10 +190,9 @@ export function computeStats(input: StatsInput, f: Filters, todayStr: string): S
     totalDeviations: total,
     openDeviations: devs.filter((d) => d.status !== 'resolu').length,
     criticalDeviations: devs.filter((d) => isCritical(d.severity)).length,
-    operatorsInvolved: operatorIds.size,
     inspectionsCount: done.length,
     compliantInspections: done.filter((i) => i.status === 'conforme').length,
-    byCategory, byMachine, byOperator, bySeverity, byStatus, byDay, topTitles
+    byCategory, byMachine, bySeverity, byStatus, byDay, topTitles
   };
 }
 
@@ -257,20 +206,20 @@ export function describeRange(f: Filters, todayStr: string): string {
   return `${r.from ? 'du ' + fr(r.from) : 'depuis le début'} ${r.to ? 'au ' + fr(r.to) : "jusqu'à aujourd'hui"}`;
 }
 
-/** Titre des rapports : « Rapport Gemba Walk », ou « Rapport Gemba Walk – Semaine 52 » pour la tour de la semaine */
+/** Titre des rapports : « Rapport Suivi journalier », ou « Rapport Gemba Walk – Semaine 52 » */
 export function reportTitle(f: Filters, todayStr: string, kind: TourKind = 'jour'): string {
-  if (kind !== 'hebdo') return 'Rapport Gemba Walk';
+  if (kind !== 'hebdo') return 'Rapport Suivi journalier';
   const from = resolveRange(f, todayStr).from;
   if (f.period === 'weekpick' && from) return `Rapport Gemba Walk – ${weekShort(from)}`;
   if ((f.period === 'monthpick' || f.period === 'month') && from) return `Rapport Gemba Walk – Semaines de ${monthLabel(from.slice(0, 7))}`;
   return 'Rapport Gemba Walk – Toutes les semaines';
 }
-/** Partie « période » du nom des rapports : 2026-12-26, 2026-12 (mois), Semaine_52_2026 ou Semaines_2026-12 */
-export function fileStamp(f: Filters, todayStr: string, kind: TourKind = 'jour'): string {
+/** Nom des fichiers : IMACAB_Suivi_journalier_2026-12-26 (jour) ou _2026-12 (mois) ; IMACAB_Gemba_Walk_Semaine_52_2026 ou _Semaines_2026-12 */
+export function reportFile(f: Filters, todayStr: string, kind: TourKind = 'jour'): string {
   const from = resolveRange(f, todayStr).from;
-  if (kind === 'hebdo' && f.period === 'weekpick' && from) { const w = isoWeek(from); return `Semaine_${pad(w.week)}_${w.year}`; }
-  const part = from && (f.period === 'monthpick' || (kind === 'hebdo' && f.period === 'month')) ? from.slice(0, 7) : todayStr;
-  return (kind === 'hebdo' ? 'Semaines_' : '') + part;
+  if (kind !== 'hebdo') return `IMACAB_Suivi_journalier_${f.period === 'monthpick' && from ? from.slice(0, 7) : todayStr}`;
+  if (f.period === 'weekpick' && from) { const w = isoWeek(from); return `IMACAB_Gemba_Walk_Semaine_${pad(w.week)}_${w.year}`; }
+  return `IMACAB_Gemba_Walk_Semaines_${from && (f.period === 'monthpick' || f.period === 'month') ? from.slice(0, 7) : todayStr}`;
 }
 
 /* ---------- Mois ---------- */

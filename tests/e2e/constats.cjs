@@ -28,8 +28,6 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   for (const z of ['Extrusion', 'Câblage']) { await a.getByTestId('setup-zone-input').fill(z); await a.getByTestId('setup-zone-add').click(); }
   await a.getByTestId('setup-next').click(); await a.getByText('Coller une liste de machines').click();
   await a.locator('textarea').fill('EXT-01 ; Extrudeuse 1 ; Extrudeuse\nTOR-01 ; Torsadeuse 1 ; Torsadeuse'); await a.getByRole('button', { name: 'Importer la liste' }).click();
-  await a.getByTestId('setup-next').click();
-  await a.getByLabel('Nom opérateur').first().fill('Ali Benali'); await a.getByLabel('Machine habituelle').first().selectOption({ label: 'Extrudeuse 1' });
   await a.getByTestId('setup-finish').click(); await a.waitForURL(/#\/tour/);
   await a.goto(URL + '#/machines');
   for (const [m, z] of [['Extrudeuse 1', 'Extrusion'], ['Torsadeuse 1', 'Câblage']]) { await a.locator('.card', { hasText: m }).getByRole('button', { name: 'Modifier' }).click(); await a.getByTestId('machine-zone').selectOption({ label: z }); await a.getByTestId('machine-save').click(); await a.getByTestId('machine-save').waitFor({ state: 'detached' }); }
@@ -66,7 +64,7 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   ok('Agent : seulement les machines de sa zone', opts.includes('Extrudeuse 1') && !opts.includes('Torsadeuse'), opts);
   await u.getByTestId('constat-save').click(); ok('Contrôle : machine obligatoire', await vis(u.getByRole('alert').getByText('Choisissez la machine')));
   await u.getByTestId('constat-machine').selectOption({ label: 'EXT-01 – Extrudeuse 1' });
-  await u.getByTestId('constat-operators').getByRole('button', { name: 'Ali Benali' }).click();
+  ok('Constat : aucun opérateur à saisir', !/op[ée]rateur/i.test(await u.getByRole('dialog').textContent()));
   await u.getByTestId('constat-save').click(); ok('Contrôle : type de déchet obligatoire', await vis(u.getByText('Choisissez au moins un type')));
   await u.getByTestId('constat-types').getByRole('button', { name: 'PVC' }).click(); await u.getByTestId('constat-types').getByRole('button', { name: 'Autre' }).click(); await u.getByLabel('Autre type de déchet').fill('Mélange');
   await u.getByTestId('constat-qte').fill('abc'); await u.getByTestId('constat-desc').fill('Purge de démarrage'); await u.getByTestId('constat-save').click();
@@ -134,7 +132,7 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   const [dl] = await Promise.all([a.waitForEvent('download'), a.getByTestId('constat-fiche').click()]);
   const f = path.join(OUT, dl.suggestedFilename()); await dl.saveAs(f);
   const z = await JSZip.loadAsync(fs.readFileSync(f)); const x = (await z.file('word/document.xml').async('string')).replace(/<[^>]+>/g, '');
-  ok('Fiche Word : nom, contenu et 3 photos', dl.suggestedFilename() === `Constat_anomalie_${ref}.docx` && ['EXT-01 – Extrudeuse 1', 'OF-78', 'Recycler ☒', 'Resp Prod', 'Dir Prod', 'Changer le filtre', '&lt; 10 kg'].every((s) => x.includes(s)) && Object.keys(z.files).filter((n) => /media\/photo\d/.test(n)).length === 3 && !x.includes('{{'), dl.suggestedFilename());
+  ok('Fiche Word : nom, contenu et 3 photos', dl.suggestedFilename() === `Constat_anomalie_${ref}.docx` && ['EXT-01 – Extrudeuse 1', 'OF-78', 'Recycler ☒', 'Resp Prod', 'Dir Prod', 'Changer le filtre', '&lt; 10 kg'].every((s) => x.includes(s)) && Object.keys(z.files).filter((n) => /media\/photo\d/.test(n)).length === 3 && !x.includes('{{') && !/Opérateur/.test(x), dl.suggestedFilename());
   await A.shot('c6-detail', true); ok('Détail : pas de débordement sur téléphone', await noOverflow(a));
 
   await a.getByTestId('validation-open').click();
@@ -144,6 +142,19 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   ok('Constat soldé : verrouillé chez l’agent', await until(async () => (await u.getByTestId('constat-status').textContent()).includes('Soldé') && !(await u.getByTestId('constat-edit').count()) && !(await u.getByTestId('add-actions').count()), 15000));
   await a.getByTestId('constat-reopen').click(); await a.getByTestId('confirm-ok').click();
   ok('Réouverture', await until(async () => (await u.getByTestId('constat-edit').count()) === 1, 15000));
+
+  // --- Conflit : l'agent modifie hors ligne un constat que l'administrateur solde entre-temps → le serveur refuse, la version du serveur revient
+  await U.c.setOffline(true); await u.getByTestId('constat-edit').click(); await u.getByTestId('constat-lot').fill('OF-REFUSE'); await u.getByTestId('constat-save').click();
+  ok('Hors ligne : modification visible sur le téléphone', await vis(u.getByText('OF-REFUSE')));
+  await a.getByTestId('validation-open').click(); await a.getByTestId('validation-solder').click(); await a.getByTestId('confirm-ok').click(); await until(async () => (await a.getByTestId('constat-status').textContent()).includes('Soldé'));
+  await a.waitForSelector('[data-testid=sync-badge][data-pending="0"]', { state: 'attached' }); await U.c.setOffline(false);
+  ok('Modification refusée : le téléphone revient à la version du serveur', await until(async () => (await u.getByTestId('constat-status').textContent()).includes('Soldé') && await u.getByText('OF-78').isVisible() && !(await u.getByText('OF-REFUSE').count()), 40000));
+  ok('Administrateur : version gardée', await vis(a.getByText('OF-78')) && !(await a.getByText('OF-REFUSE').count()));
+  await a.getByTestId('constat-reopen').click(); await a.getByTestId('confirm-ok').click(); await until(async () => (await u.getByTestId('constat-edit').count()) === 1, 15000);
+  // Deux actions ajoutées coup sur coup : aucune n'est perdue
+  const avant = await a.getByTestId('constat-actions').getByTestId('action-row').count();
+  for (const n of ['Vite 1', 'Vite 2', 'Vite 3']) { await u.getByTestId('add-actions').click(); await u.getByTestId('action-text').fill(n); await u.getByTestId('action-save').click(); await u.getByTestId('action-save').waitFor({ state: 'detached' }); }
+  ok('Trois actions rapides : toutes gardées des deux côtés', await until(async () => (await u.getByTestId('constat-actions').getByTestId('action-row').count()) === avant + 3 && (await a.getByTestId('constat-actions').getByTestId('action-row').count()) === avant + 3, 15000));
 
   // --- Hors ligne : saisie gardée puis envoyée
   await u.evaluate(() => navigator.serviceWorker.ready); await U.c.setOffline(true);

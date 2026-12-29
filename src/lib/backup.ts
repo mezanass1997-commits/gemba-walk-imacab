@@ -1,6 +1,6 @@
 import { db } from '../db';
 import { sanitizeConstat } from './constats';
-import { DEFAULT_CATEGORIES, DEFAULT_SHIFTS, normalizeSeverity } from './defaults';
+import { DEFAULT_CATEGORIES, normalizeSeverity } from './defaults';
 
 export const BACKUP_APP = 'tour-de-ligne';
 export const BACKUP_VERSION = 1;
@@ -10,7 +10,7 @@ export type BackupData = Record<TableName, any[]>;
 export interface Backup { app: string; version: number; exportedAt: string; data: BackupData; }
 
 export const TABLE_LABELS: Record<TableName, string> = {
-  zones: 'Zones', machines: 'Machines', operators: 'Opérateurs', categories: 'Catégories', rounds: 'Tours de ligne',
+  zones: 'Zones', machines: 'Machines', operators: 'Opérateurs', categories: 'Catégories', rounds: 'Tours',
   inspections: 'Inspections', deviations: 'Écarts', constats: 'Constats d’anomalie', photos: 'Photos', settings: 'Paramètres'
 };
 
@@ -39,7 +39,7 @@ export function validateBackup(raw: unknown): Validation {
   const counts: Partial<Record<TableName, number>> = {};
   if (!raw || typeof raw !== 'object') return { ok: false, errors: ['Le fichier ne contient pas de données JSON valides.'], counts };
   const b = raw as Partial<Backup>;
-  if (b.app !== BACKUP_APP) errors.push("Ce fichier n'est pas une sauvegarde Tour de Ligne.");
+  if (b.app !== BACKUP_APP) errors.push("Ce fichier n'est pas une sauvegarde de l'application.");
   if (typeof b.version !== 'number' || b.version > BACKUP_VERSION) errors.push('Version de sauvegarde non prise en charge.');
   if (!b.data || typeof b.data !== 'object') { errors.push('Section « data » absente.'); return { ok: false, errors, counts }; }
   for (const t of TABLES) {
@@ -108,7 +108,7 @@ export async function resetAllData() {
   await db.transaction('rw', tables, async () => {
     for (const t of TABLES) await (db as any)[t].clear();
   });
-  // réinstalle les référentiels par défaut (catégories, postes)
+  // réinstalle les référentiels par défaut (catégories)
   await db.categories.bulkAdd(DEFAULT_CATEGORIES);
-  await db.settings.bulkPut([{ key: 'shifts', value: DEFAULT_SHIFTS }, { key: 'setupDone', value: false }]);
+  await db.settings.bulkPut([{ key: 'setupDone', value: false }]);
 }

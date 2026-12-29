@@ -6,7 +6,7 @@ import { currentActor } from './session';
 import { nowISO, today, uid } from './utils';
 
 /** Informations saisies par l'agent (partie haute de la fiche et description) */
-export type ConstatInfo = Pick<Constat, 'date' | 'time' | 'machineId' | 'machineCode' | 'machineName' | 'zoneId' | 'zoneName' | 'operatorIds' | 'operatorNames'
+export type ConstatInfo = Pick<Constat, 'date' | 'time' | 'machineId' | 'machineCode' | 'machineName' | 'zoneId' | 'zoneName'
   | 'article' | 'lot' | 'contenaire' | 'quantite' | 'types' | 'typeAutre' | 'posNum' | 'posSpec' | 'description'>;
 export type ConstatDecision = Pick<Constat, 'qteTraiter' | 'decision' | 'decisionNote' | 'decRespNom' | 'decRespDate' | 'decDirNom' | 'decDirDate'>;
 export type ConstatValidation = Pick<Constat, 'valRespNom' | 'valRespDate' | 'valDirNom' | 'valDirDate'>;
@@ -31,7 +31,7 @@ export async function createConstat(info: ConstatInfo, photos: string[], plan: P
     const me = currentActor();
     const photoIds = await addPhotos(info.zoneId, photos.slice(0, MAX_PHOTOS));
     const c: Constat = {
-      ...info, id: uid(), ref: await nextRef('CA', info.date), photoIds,
+      ...info, operatorIds: [], operatorNames: [], id: uid(), ref: await nextRef('CA', info.date), photoIds,
       actions: plan.slice(0, MAX_ACTIONS).map((a) => ({ id: uid(), cause: '', action: a.action, responsable: a.responsable, delai: a.delai, etat: 'en_cours', soldeLe: '' })),
       qteTraiter: null, decision: [], decisionNote: '', decRespNom: '', decRespDate: '', decDirNom: '', decDirDate: '',
       resultats: '', objectif: '', finales: [], valRespNom: '', valRespDate: '', valDirNom: '', valDirDate: '',

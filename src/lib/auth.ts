@@ -6,7 +6,7 @@ import { collection, doc, getDoc, onSnapshot, setDoc, updateDoc, writeBatch, ser
 import { fb, firebaseReady, toEmail, normalizeIdentifiant, withSecondaryAuth } from './firebase';
 import { getSession, setSession } from './session';
 import { startSync, stopSync, getSyncState } from './sync';
-import { DEFAULT_CATEGORIES, DEFAULT_SHIFTS } from './defaults';
+import { DEFAULT_CATEGORIES } from './defaults';
 import type { Profile, Role } from '../types';
 import { nowISO } from './utils';
 
@@ -76,11 +76,10 @@ export async function firstInstall(name: string, identifiant: string, password: 
     b.set(doc(fs, 'users', uid), { name: name.trim(), identifiant: normalizeIdentifiant(identifiant), role: 'admin', zones: [], actif: true, createdAt: nowISO() });
     b.set(doc(fs, 'config/setup'), { owner: uid, at: serverTimestamp() });
     await b.commit();
-    // Référentiels par défaut (catégories d'écarts et postes)
+    // Référentiels par défaut (catégories d'écarts)
     const b2 = writeBatch(fs);
     const meta = { syncAt: serverTimestamp(), by: uid, deleted: false };
     for (const c of DEFAULT_CATEGORIES) b2.set(doc(fs, 'categories', c.id), { ...c, ...meta });
-    b2.set(doc(fs, 'settings', 'shifts'), { key: 'shifts', value: DEFAULT_SHIFTS, ...meta });
     b2.set(doc(fs, 'settings', 'setupDone'), { key: 'setupDone', value: false, ...meta });
     await b2.commit();
   } finally { installing = false; }

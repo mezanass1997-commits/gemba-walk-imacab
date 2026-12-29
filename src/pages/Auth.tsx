@@ -14,7 +14,7 @@ function Shell({ children, title, subtitle }: { children: ReactNode; title: stri
           <span className="bg-white rounded-2xl px-4 py-2.5 shadow"><img src="./logo-imacab.png" alt="IMACAB" className="h-10 w-auto" /></span>
           <div>
             <div className="font-extrabold tracking-wide text-2xl text-white">GEMBA WALK</div>
-            <div className="text-xs font-semibold uppercase tracking-widest text-slate-400">Tour de ligne · Agents 5S</div>
+            <div className="text-xs font-semibold uppercase tracking-widest text-slate-400">Suivi journalier · Gemba Walk</div>
           </div>
         </div>
         <div className="card p-5">

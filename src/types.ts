@@ -37,9 +37,10 @@ export interface Category {
   templates: string[];   // intitulés d'écarts rapides
 }
 
-export interface Shift { id: string; name: string; start: string; } // start = HH:mm
+/** Tour à laquelle appartient une fiche : « jour » (suivi journalier) ou « hebdo » (Gemba Walk). Anciennes fiches : matin, apres-midi, nuit. */
+export interface Shift { id: string; name: string; }
 
-export interface Round {           // Une Tour de Ligne = date + poste
+export interface Round {           // Une tour = date + type (jour ou hebdo)
   id: string;                      // `${date}|${shiftId}`
   date: string;
   shiftId: string;
@@ -63,14 +64,10 @@ export interface Inspection {
   machineName: string;
   zoneId: string | null;
   zoneName: string;
-  operatorId: string | null;
-  operatorName: string;
-  operatorMatricule: string;
-  /** Plusieurs opérateurs sur la machine (operatorId = le premier, operatorName = tous les noms) */
-  operatorIds?: string[];
-  operatorNames?: string[];
+  /** Anciennes fiches seulement : les opérateurs ne sont plus saisis ni affichés */
+  operatorId?: string | null; operatorName?: string; operatorMatricule?: string; operatorIds?: string[]; operatorNames?: string[];
   status: InspectionStatus;
-  /** Participants de la tour (date + poste) à laquelle appartient cette fiche */
+  /** Participants de la tour à laquelle appartient cette fiche */
   participants?: string[];
   createdBy?: string | null;
   createdByName?: string;
@@ -91,11 +88,8 @@ export interface Deviation {
   machineName: string;
   zoneId: string | null;
   zoneName: string;
-  operatorId: string | null;
-  operatorName: string;
-  /** Opérateurs de l'inspection : l'écart compte pour chacun d'eux */
-  operatorIds?: string[];
-  operatorNames?: string[];
+  /** Anciennes fiches seulement (voir Inspection) */
+  operatorId?: string | null; operatorName?: string; operatorIds?: string[]; operatorNames?: string[];
   categoryId: string;
   categoryName: string;
   categoryKey: CategoryKey;
@@ -146,6 +140,7 @@ export interface Constat {
   /** Machine, ou emplacement libre (machineId null, machineName = l'emplacement) */
   machineId: string | null; machineCode: string; machineName: string;
   zoneId: string | null; zoneName: string;
+  /** Anciens constats seulement : les opérateurs ne sont plus saisis ni affichés */
   operatorIds: string[]; operatorNames: string[];
   article: string; lot: string; contenaire: string;
   quantite: number | null;         // kg

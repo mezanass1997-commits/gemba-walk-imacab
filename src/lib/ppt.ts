@@ -1,5 +1,5 @@
 import type { Deviation } from '../types';
-import { computeStats, describeRange, fileStamp, reportTitle, resolveRange, type Filters } from './stats';
+import { computeStats, describeRange, reportFile, reportTitle, resolveRange, type Filters } from './stats';
 import { enteredOn, weekKey, weekShort, type TourKind } from './hebdo';
 import { SEVERITIES, isCritical, statusLabel } from './defaults';
 import { frDate, nowTime, today } from './utils';
@@ -17,7 +17,7 @@ const FONT = 'Calibri';
 const W = 13.333; // LAYOUT_WIDE : 13,33 × 7,5 pouces
 const MAX_TABLE_ROWS = 66, ROWS_PER_SLIDE = 11, MAX_PAIRS = 40, MAX_OPEN_PHOTOS = 24;
 
-export interface PptOptions { photos?: Map<string, Thumb>; logo?: Thumb | null; /** tour présentée : journalière (défaut) ou hebdomadaire */ kind?: TourKind; }
+export interface PptOptions { photos?: Map<string, Thumb>; logo?: Thumb | null; /** Suivi journalier (défaut) ou Gemba Walk de la semaine */ kind?: TourKind; }
 
 const hex = (c: string) => c.replace('#', '').toUpperCase();
 const sevColor = (s: string) => hex(SEVERITIES.find((x) => x.id === s)?.color ?? '#64748b');
@@ -69,7 +69,7 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
   const masterObjects: any[] = [
     { rect: { x: 0, y: 0, w: W, h: 0.09, fill: { color: COL.blue } } },
     { rect: { x: 0, y: 7.08, w: W, h: 0.42, fill: { color: COL.bg } } },
-    { text: { text: `IMACAB Gemba Walk  ·  ${scopeInfo}`, options: { x: 0.6, y: 7.1, w: 9, h: 0.38, fontFace: FONT, fontSize: 10, color: COL.grey } } }
+    { text: { text: `IMACAB ${hebdo ? 'Gemba Walk' : 'Suivi journalier'}  ·  ${scopeInfo}`, options: { x: 0.6, y: 7.1, w: 9, h: 0.38, fontFace: FONT, fontSize: 10, color: COL.grey } } }
   ];
   if (logo) {
     const h = 0.55, w = Math.min(1.9, (logo.w / logo.h) * h);
@@ -106,7 +106,7 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
     s.addText(report, { x: 0.9, y: 2.75, w: 11.5, h: 1.0, fontFace: FONT, fontSize: report.length > 34 ? 32 : 46, bold: true, color: COL.white, margin: 0 });
     const range = resolveRange(filters, todayStr);
     s.addText(byWeek ? `Du ${frDate(range.from)} au ${frDate(range.to)}` : period, { x: 0.9, y: 3.75, w: 11.5, h: 0.7, fontFace: FONT, fontSize: 28, color: 'C7D2FE', margin: 0 });
-    s.addText('Tour de ligne – écarts constatés, actions et résultats', { x: 0.9, y: 4.55, w: 11.5, h: 0.5, fontFace: FONT, fontSize: 16, color: 'E0E7FF', margin: 0 });
+    s.addText('Écarts constatés sur les machines, actions et résultats', { x: 0.9, y: 4.55, w: 11.5, h: 0.5, fontFace: FONT, fontSize: 16, color: 'E0E7FF', margin: 0 });
     const who = participantsText(stats.insps);
     if (who) s.addText([{ text: 'Participants : ', options: { bold: true, color: COL.white } }, { text: who, options: { color: 'E0E7FF' } }],
       { x: 0.9, y: 5.2, w: 11.5, h: 1.2, fontFace: FONT, fontSize: 15, valign: 'top', margin: 0 });
@@ -295,7 +295,7 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
   pairs.forEach((d, i) => {
     const s = pptx.addSlide({ masterName: 'GW' });
     header(s, `Avant / Après${pairs.length > 1 ? ` (${i + 1}/${pairs.length})` : ''} – ${cut(d.title, 48)}`,
-      `${machineLabel(d)}${d.zoneName ? ' · ' + d.zoneName : ''}  ·  ${d.categoryName}  ·  ${hebdo ? `${weekShort(d.date)}, constaté le ${frDate(enteredOn(d))}` : `constaté le ${frDate(d.date)} (${d.shiftName})`}`);
+      `${machineLabel(d)}${d.zoneName ? ' · ' + d.zoneName : ''}  ·  ${d.categoryName}  ·  ${hebdo ? `${weekShort(d.date)}, constaté le ${frDate(enteredOn(d))}` : `constaté le ${frDate(d.date)}`}`);
     const by = 1.5, bh = 4.25, bw = 5.95, x1 = 0.6, x2 = W - 0.6 - bw;
     framedImage(s, d.photoId ? photos.get(d.photoId) : undefined, x1, by, bw, bh, 'Pas de photo avant');
     framedImage(s, d.afterPhotoId ? photos.get(d.afterPhotoId) : undefined, x2, by, bw, bh, 'Photo non disponible');
@@ -308,8 +308,7 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
       { text: 'Action réalisée : ', options: { bold: true, color: COL.green } },
       { text: cut(d.correctiveAction || 'non renseignée', 150), options: { color: COL.ink, breakLine: true } },
       { text: 'Responsable : ', options: { bold: true, color: COL.grey } }, { text: (d.responsible || '—') + '     ', options: { color: COL.ink } },
-      { text: 'Soldé le : ', options: { bold: true, color: COL.grey } }, { text: frDate(d.resolutionDate) || '—', options: { color: COL.ink } },
-      ...(d.operatorName ? [{ text: '     Opérateur : ', options: { bold: true, color: COL.grey } }, { text: d.operatorName, options: { color: COL.ink } }] : [])
+      { text: 'Soldé le : ', options: { bold: true, color: COL.grey } }, { text: frDate(d.resolutionDate) || '—', options: { color: COL.ink } }
     ], { x: 0.8, y: 6.0, w: W - 1.6, h: 0.85, fontFace: FONT, fontSize: 13, valign: 'middle', margin: 0 });
   });
 
@@ -318,7 +317,7 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
   for (let p = 0; p < ph.length; p += 4) {
     const s = pptx.addSlide({ masterName: 'GW' });
     const n = Math.ceil(ph.length / 4);
-    header(s, `Écarts à solder en images${n > 1 ? ` (${p / 4 + 1}/${n})` : ''}`, 'Constats photographiés lors du tour de ligne, encore en cours (non soldés)');
+    header(s, `Écarts à solder en images${n > 1 ? ` (${p / 4 + 1}/${n})` : ''}`, 'Constats photographiés sur les machines, encore en cours (non soldés)');
     ph.slice(p, p + 4).forEach((d, i) => {
       const cw = 5.95, chh = 2.62, x = i % 2 ? W - 0.6 - cw : 0.6, y = i < 2 ? 1.45 : 4.25;
       s.addShape('roundRect', { x, y, w: cw, h: chh, rectRadius: 0.06, fill: { color: COL.white }, line: { color: COL.line, width: 0.75 } });
@@ -328,8 +327,7 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
       s.addText([
         { text: cut(machineLabel(d), 34), options: { breakLine: true } },
         { text: d.categoryName, options: { breakLine: true } },
-        { text: hebdo ? `${weekShort(d.date)} · ${frDate(enteredOn(d))}` : `${frDate(d.date)} ${d.time} · ${d.shiftName}`, options: { breakLine: true } },
-        { text: d.operatorName ? cut(d.operatorName, 30) : '' }
+        { text: hebdo ? `${weekShort(d.date)} · ${frDate(enteredOn(d))}` : `${frDate(d.date)} ${d.time}` }
       ], { x: tx, y: y + 0.78, w: tw, h: 1.15, fontFace: FONT, fontSize: 11, color: COL.grey, valign: 'top', margin: 0 });
       pill(s, `${d.severity}\u00a0%`, tx, y + chh - 0.5, 0.95, sevColor(d.severity), 0.34, 11);
       pill(s, statusLabel(d.status), tx + 1.05, y + chh - 0.5, 1.1, STATUS_COLOR[d.status], 0.34, 11);
@@ -338,5 +336,5 @@ export async function buildPresentation(input: ExportInput, filters: Filters, sc
 
   const out = (await pptx.write({ outputType: 'blob' })) as Blob;
   const blob = new Blob([out], { type: PPTX_MIME });
-  return { blob, filename: `IMACAB_Gemba_Walk_${fileStamp(filters, todayStr, opts.kind)}.pptx` };
+  return { blob, filename: `${reportFile(filters, todayStr, opts.kind)}.pptx` };
 }

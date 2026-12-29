@@ -20,8 +20,9 @@ describe('fiche Word du constat', () => {
   it('remplit tous les champs, coche les cases, garde trois lignes par tableau', async () => {
     const b = await makeFiche(tpl, full, []);
     const x = await xmlOf(b), t = text(x);
-    for (const s of ['CA-20261226-001', '26/12/2026', 'EXT-01 – Extrudeuse 1', 'U1000 R2V 3G2,5', 'OF-4587', '42,5', 'Ali Test, Sara Test', 'T-102', 'Diamètre &lt; 5 &amp; rayures', 'Gaine non conforme.', 'Changer le filtre', 'Soldé\n27/12/2026', '40 kg', 'Broyage puis', 'Resp Test', 'Dir Test', 'Moins de 10 kg', 'Mettre à jour le standard', '30/12/2026']) expect(t).toContain(s);
+    for (const s of ['CA-20261226-001', '26/12/2026', 'EXT-01 – Extrudeuse 1', 'U1000 R2V 3G2,5', 'OF-4587', '42,5', 'T-102', 'Diamètre &lt; 5 &amp; rayures', 'Gaine non conforme.', 'Changer le filtre', 'Soldé\n27/12/2026', '40 kg', 'Broyage puis', 'Resp Test', 'Dir Test', 'Moins de 10 kg', 'Mettre à jour le standard', '30/12/2026']) expect(t).toContain(s);
     expect(t).toMatch(/PVC ☒.*PR \/ PE ☐.*Câble ☐.*Autre ☒ : Mélange/); expect(t).toMatch(/Recycler ☒.*Réutiliser ☐.*Vendre ☒.*Éliminer ☐/);
+    expect(t).not.toMatch(/Opérateur|Ali Test/);   // ancien constat avec opérateurs : ils n'apparaissent plus
     // le texte saisi n'est jamais relu comme un repère ; aucun repère du modèle ne reste
     expect(t).toContain('Température mal réglée {{lot}}'); expect(x.replace('{{lot}}', '')).not.toContain('{{');
     if (process.env.FICHE_OUT) writeFileSync(process.env.FICHE_OUT + '/texte.docx', b);
