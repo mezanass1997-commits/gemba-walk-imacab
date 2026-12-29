@@ -120,5 +120,5 @@ export async function buildFiche(c: Constat): Promise<{ blob: Blob; filename: st
   const [tpl, urls] = await Promise.all([res.arrayBuffer(), Promise.all(c.photoIds.map((id) => getPhoto(id, c.zoneId)))]);
   const photos = urls.map((u) => (u ? readPhoto(u) : null)).filter((p): p is FichePhoto => !!p);
   const bytes = await makeFiche(tpl, c, photos);
-  return { blob: new Blob([bytes as BlobPart], { type: DOCX_MIME }), filename: `Constat_anomalie_${c.ref}.docx`, missing: c.photoIds.length - photos.length };
+  return { blob: new Blob([bytes as BlobPart], { type: DOCX_MIME }), filename: `Constat_anomalie_dechet_${c.ref}.docx`, missing: c.photoIds.length - photos.length };
 }

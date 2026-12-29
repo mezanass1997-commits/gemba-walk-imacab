@@ -59,7 +59,7 @@ function PeriodFilter({ f, onChange }: { f: HomeFilter; onChange: (f: HomeFilter
 const LOOK = {
   jour: { title: 'SUIVI JOURNALIER', icon: ClipboardCheck, box: 'bg-brand-700', to: '/tour' },
   hebdo: { title: 'GEMBA WALK', icon: CalendarRange, box: 'bg-teal-700', to: '/hebdo' },
-  constats: { title: 'CONSTAT ANOMALIE', icon: FileWarning, box: 'bg-amber-700', to: '/constats' }
+  constats: { title: 'CONSTAT ANOMALIE DÉCHET', icon: FileWarning, box: 'bg-amber-700', to: '/constats' }
 };
 function Block({ id, children }: { id: keyof typeof LOOK; children: ReactNode }) {
   const l = LOOK[id];

@@ -1,7 +1,7 @@
 import type { Constat, ConstatStatus, Profile, WasteAction } from '../types';
 import { today } from './utils';
 
-/* Page « Constat anomalie » : mêmes rubriques que la fiche papier « Fiche de traitement des déchets de production ». */
+/* Page « Constat anomalie déchet » : mêmes rubriques que la fiche papier « Fiche de traitement des déchets de production ». */
 export const WASTE_TYPES = ['Cuivre', 'Aluminium', 'PVC', 'PR / PE', 'Câble'];
 export const OTHER_TYPE = 'Autre';
 export const DECISIONS = ['Recycler', 'Réutiliser', 'Vendre', 'Éliminer'];

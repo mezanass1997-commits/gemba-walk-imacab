@@ -61,7 +61,7 @@ export default function ConstatDetail() {
 
   return (
     <div>
-      <button className="btn-ghost !px-2 -ml-2 mb-1 text-sm" onClick={() => nav(back)}><ArrowLeft size={18} />{back.endsWith('historique') ? 'Historique des constats' : 'Constat anomalie'}</button>
+      <button className="btn-ghost !px-2 -ml-2 mb-1 text-sm" onClick={() => nav(back)}><ArrowLeft size={18} />{back.endsWith('historique') ? 'Historique des constats' : 'Constat anomalie déchet'}</button>
       <RulesNotice />
       <section className="card p-4 mb-3">
         <div className="flex items-start justify-between gap-3">

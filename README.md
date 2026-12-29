@@ -62,7 +62,7 @@ Bloquer un agent : **Comptes des agents 5S** > crayon > décocher **Compte actif
 
 - **Suivi journalier** : une fiche par machine et par jour.
 - **GEMBA WALK** : la même saisie une fois par semaine (du lundi au dimanche).
-- **Constat anomalie** : voir plus bas.
+- **Constat anomalie déchet** : voir plus bas.
 - Chacun a ses quatre onglets : **Saisie**, **Indicateurs**, **Historique**, **Rapport** (Excel ou PowerPoint, avec ses seules données).
 - Le **Tableau de bord** montre les trois côte à côte pour la période choisie (aujourd'hui, cette semaine, ce mois, dates personnalisées), comparée à la précédente, avec l'évolution (14 jours, 12 semaines, 12 mois, ou le détail de la période personnalisée). Le GEMBA WALK, fait par semaine, montre la semaine en cours pour « Aujourd'hui ».
 - Les fiches sont partagées par les agents de la zone. Les suivis ne se mélangent dans aucun rapport ; la fiche d'une machine propose les écarts des deux tours.
@@ -73,7 +73,7 @@ Technique : une fiche du jour porte `shiftId = 'jour'`, une fiche Gemba Walk `sh
 
 Avant fin décembre 2026, les fiches étaient saisies par poste et avec des opérateurs. Rien n'a été effacé : les fiches d'un même jour sont lues ensemble, et les opérateurs (collection `operators`, champs `operator…`) restent dans Firebase et dans la sauvegarde, sans être affichés ni complétés.
 
-## Page « Constat anomalie »
+## Page « Constat anomalie déchet »
 
 Reprend la fiche papier « Fiche de traitement des déchets de production » : machine ou emplacement, type et quantité de déchet, description, jusqu'à 8 photos, plan d'action (action, responsable, délai, état, cause en option), décision de la production, résultats, actions finales, validation.
 

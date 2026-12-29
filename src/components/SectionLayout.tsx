@@ -6,7 +6,7 @@ import { cx } from '../lib/utils';
 const SECTIONS = {
   jour: { base: '/tour', title: 'SUIVI JOURNALIER', icon: ClipboardCheck, box: 'bg-brand-700', bar: 'bg-black/20', on: 'text-brand-700', off: 'text-brand-50' },
   hebdo: { base: '/hebdo', title: 'GEMBA WALK', icon: CalendarRange, box: 'bg-teal-700', bar: 'bg-teal-900/40', on: 'text-teal-800', off: 'text-teal-50' },
-  constats: { base: '/constats', title: 'CONSTAT ANOMALIE', icon: FileWarning, box: 'bg-amber-700', bar: 'bg-amber-900/40', on: 'text-amber-800', off: 'text-amber-50' }
+  constats: { base: '/constats', title: 'CONSTAT ANOMALIE DÉCHET', icon: FileWarning, box: 'bg-amber-700', bar: 'bg-amber-900/40', on: 'text-amber-800', off: 'text-amber-50' }
 };
 const TABS = [{ path: '', label: 'Saisie' }, { path: '/indicateurs', label: 'Indicateurs' }, { path: '/historique', label: 'Historique' }, { path: '/rapport', label: 'Rapport' }];
 

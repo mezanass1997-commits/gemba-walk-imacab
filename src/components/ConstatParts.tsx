@@ -32,8 +32,8 @@ export function RulesNotice() {
   return (
     <div className="rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-900 dark:text-amber-200 p-3 mb-3 text-sm flex gap-2" role="alert" data-testid="constat-rules-notice">
       <ShieldAlert size={20} className="shrink-0 mt-0.5" />
-      <div>{admin ? <><b>Dernière étape : publier les nouvelles règles dans Firebase.</b> La page Constat anomalie sera ouverte juste après (moins de 2 minutes). <RulesLinks /></>
-        : <><b>La page Constat anomalie n’est pas encore ouverte.</b> L’administrateur doit publier les nouvelles règles dans Firebase.</>}</div>
+      <div>{admin ? <><b>Dernière étape : publier les nouvelles règles dans Firebase.</b> La page Constat anomalie déchet sera ouverte juste après (moins de 2 minutes). <RulesLinks /></>
+        : <><b>La page Constat anomalie déchet n’est pas encore ouverte.</b> L’administrateur doit publier les nouvelles règles dans Firebase.</>}</div>
     </div>
   );
 }

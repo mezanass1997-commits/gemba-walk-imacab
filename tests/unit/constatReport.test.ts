@@ -40,14 +40,14 @@ describe('rapports des constats', () => {
   const px = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
   const photos = new Map([['p1', { dataUrl: px, w: 1, h: 1 }], ['p2', { dataUrl: px, w: 1, h: 1 }]]);
   it('noms de fichiers et photos à charger', () => {
-    expect(constatReportFile(F, T)).toBe('IMACAB_Constat_anomalie_2026-12'); expect(constatReportFile({ ...EMPTY_FILTERS, period: 'all' }, T)).toBe('IMACAB_Constat_anomalie_2026-12-29');
+    expect(constatReportFile(F, T)).toBe('IMACAB_Constat_anomalie_dechet_2026-12'); expect(constatReportFile({ ...EMPTY_FILTERS, period: 'all' }, T)).toBe('IMACAB_Constat_anomalie_dechet_2026-12-29');
     expect(constatPhotoIds(LIST, 'pptx')).toEqual([{ id: 'p1', zoneId: 'z1' }, { id: 'p2', zoneId: 'z1' }]);
   });
   it('Excel : feuilles, constats, actions, retard, mois', async () => {
     const r = await buildConstatWorkbook(LIST, F, { photos }); const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await r.blob.arrayBuffer());
     if (process.env.OUT) writeFileSync(process.env.OUT + '/constats.xlsx', Buffer.from(await r.blob.arrayBuffer()));
-    expect(r.filename).toBe('IMACAB_Constat_anomalie_2026-12.xlsx'); expect(wb.worksheets.map((w) => w.name)).toEqual(['SYNTHESE', 'CONSTATS', 'ACTIONS', 'MACHINES', 'PAR MOIS']);
-    const s = wb.getWorksheet('SYNTHESE')!; expect(s.getCell('B1').value).toBe('RAPPORT CONSTAT ANOMALIE'); expect([5, 6, 7, 8, 9, 12].map((n) => s.getCell('B' + n).value)).toEqual([2, 50, 1, 1, 1, 1]);
+    expect(r.filename).toBe('IMACAB_Constat_anomalie_dechet_2026-12.xlsx'); expect(wb.worksheets.map((w) => w.name)).toEqual(['SYNTHESE', 'CONSTATS', 'ACTIONS', 'MACHINES', 'PAR MOIS']);
+    const s = wb.getWorksheet('SYNTHESE')!; expect(s.getCell('B1').value).toBe('RAPPORT CONSTAT ANOMALIE DÉCHET'); expect([5, 6, 7, 8, 9, 12].map((n) => s.getCell('B' + n).value)).toEqual([2, 50, 1, 1, 1, 1]);
     const c = wb.getWorksheet('CONSTATS')!, head = (c.getRow(1).values as string[]).slice(1); expect(c.actualRowCount).toBe(3); expect(c.getImages()).toHaveLength(2); expect(head.slice(-2)).toEqual(['Photo 1', 'Photo 2']);
     const cell = (row: number, h: string) => c.getRow(row).getCell(head.indexOf(h) + 1).value;
     expect([cell(2, 'N° constat'), cell(2, 'Décision'), cell(2, 'Responsable Production'), cell(2, 'Statut')]).toEqual(['CA-2', 'Recycler', 'Chef Prod (28/12/2026)', 'Soldé']); expect([cell(3, 'Quantité (kg)'), cell(3, 'Décision'), cell(3, 'Actions soldées')]).toEqual([42.5, 'À prendre', '1 / 3']);
@@ -62,8 +62,8 @@ describe('rapports des constats', () => {
     const r = await buildConstatPresentation(LIST, F, { photos }); const buf = Buffer.from(await r.blob.arrayBuffer()); if (process.env.OUT) writeFileSync(process.env.OUT + '/constats.pptx', buf);
     const z = await JSZip.loadAsync(buf), files = Object.keys(z.files).filter((f) => /slides\/slide\d+\.xml$/.test(f)).sort((a, b) => parseInt(a.match(/\d+/)![0]) - parseInt(b.match(/\d+/)![0]));
     const txt = await Promise.all(files.map(async (f) => (await z.file(f)!.async('string')).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')));
-    expect(r.filename).toBe('IMACAB_Constat_anomalie_2026-12.pptx'); expect(txt).toHaveLength(7);
-    expect(txt[0]).toContain('Rapport Constat anomalie'); expect(txt[0]).toContain('Décembre 2026'); expect(txt[1]).toMatch(/50.kg/); expect(txt[2]).toContain('Pareto du déchet par machine'); expect(txt[3]).toContain('type de déchet');
+    expect(r.filename).toBe('IMACAB_Constat_anomalie_dechet_2026-12.pptx'); expect(txt).toHaveLength(7);
+    expect(txt[0]).toContain('Rapport Constat anomalie déchet'); expect(txt[0]).toContain('Décembre 2026'); expect(txt[1]).toMatch(/50.kg/); expect(txt[2]).toContain('Pareto du déchet par machine'); expect(txt[3]).toContain('type de déchet');
     expect(txt[4]).toContain('CA-2'); expect(txt[4]).not.toContain('CA-3'); expect(txt[5]).toContain('Action a'); expect(txt[5]).not.toContain('Action c'); expect(txt[6]).toContain('EXT-01 – Extrudeuse 1'); expect(txt.join(' ')).not.toMatch(/undefined|NaN|null/);
   });
 });

@@ -1,4 +1,4 @@
-/* Page « Constat anomalie » de bout en bout : administrateur + deux agents de zones différentes.
+/* Page « Constat anomalie déchet » de bout en bout : administrateur + deux agents de zones différentes.
    MODE=anciennes-regles : règles Firestore pas encore republiées → la page prévient, le reste de l'application marche. */
 const { chromium, devices } = require('playwright');
 const path = require('path'); const fs = require('fs');
@@ -60,7 +60,7 @@ const editMachine = async (p, name) => {
 
   // --- Menu et saisie par l'agent
   ok('Menu du bas : « Constat » compris, sans débordement', (await u.locator('nav.fixed a').count()) === 4 && await vis(u.locator('nav.fixed').getByText('Constat', { exact: true })) && await noOverflow(u));
-  ok('Page « Constat anomalie » avec ses quatre onglets', await vis(u.getByRole('heading', { name: 'Constat anomalie' })) && (await u.getByTestId('section-tabs').getByRole('link').allTextContents()).join('|') === 'Saisie|Indicateurs|Historique|Rapport' && !(await u.getByTestId('constat-rules-notice').count()));
+  ok('Page « Constat anomalie déchet » avec ses quatre onglets', await vis(u.getByRole('heading', { name: 'Constat anomalie déchet' })) && (await u.getByTestId('section-tabs').getByRole('link').allTextContents()).join('|') === 'Saisie|Indicateurs|Historique|Rapport' && !(await u.getByTestId('constat-rules-notice').count()));
   await U.shot('c1-vide');
   await u.setViewportSize({ width: 360, height: 740 });
   ok('Petit téléphone (360 px) : menu sans texte coupé', await noOverflow(u) && await u.locator('nav.fixed a').evaluateAll((l) => l.every((e) => e.scrollWidth <= e.clientWidth))); await U.shot('c1b-360');
@@ -138,7 +138,7 @@ const editMachine = async (p, name) => {
   const [dl] = await Promise.all([a.waitForEvent('download'), a.getByTestId('constat-fiche').click()]);
   const f = path.join(OUT, dl.suggestedFilename()); await dl.saveAs(f);
   const z = await JSZip.loadAsync(fs.readFileSync(f)); const x = (await z.file('word/document.xml').async('string')).replace(/<[^>]+>/g, '');
-  ok('Fiche Word : nom, contenu et 3 photos', dl.suggestedFilename() === `Constat_anomalie_${ref}.docx` && ['EXT-01 – Extrudeuse 1', 'OF-78', 'Recycler ☒', 'Resp Prod', 'Dir Prod', 'Changer le filtre', '&lt; 10 kg'].every((s) => x.includes(s)) && Object.keys(z.files).filter((n) => /media\/photo\d/.test(n)).length === 3 && !x.includes('{{') && !/Opérateur/.test(x), dl.suggestedFilename());
+  ok('Fiche Word : nom, contenu et 3 photos', dl.suggestedFilename() === `Constat_anomalie_dechet_${ref}.docx` && ['EXT-01 – Extrudeuse 1', 'OF-78', 'Recycler ☒', 'Resp Prod', 'Dir Prod', 'Changer le filtre', '&lt; 10 kg'].every((s) => x.includes(s)) && Object.keys(z.files).filter((n) => /media\/photo\d/.test(n)).length === 3 && !x.includes('{{') && !/Opérateur/.test(x), dl.suggestedFilename());
   await A.shot('c6-detail', true); ok('Détail : pas de débordement sur téléphone', await noOverflow(a));
 
   await a.getByTestId('validation-open').click();
@@ -154,9 +154,9 @@ const editMachine = async (p, name) => {
   await a.goto(URL + '#/constats/rapport');
   { const save = async (id) => { const [dl] = await Promise.all([a.waitForEvent('download', { timeout: 60000 }), a.getByTestId(id).click()]); const f = path.join(OUT, dl.suggestedFilename()); await dl.saveAs(f); return { name: dl.suggestedFilename(), f }; };
     await a.getByTestId('export-format').getByRole('button', { name: 'Excel' }).click(); const x = await save('export-excel'); const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(x.f); const w = wb.getWorksheet('CONSTATS');
-    ok('Rapport Excel des constats : constat, 3 photos, actions', /^IMACAB_Constat_anomalie_\d{4}-\d{2}\.xlsx$/.test(x.name) && w.actualRowCount === 2 && w.getCell('A2').value === ref && w.getImages().length === 3 && wb.getWorksheet('ACTIONS').actualRowCount === 4, x.name);
+    ok('Rapport Excel des constats : constat, 3 photos, actions', /^IMACAB_Constat_anomalie_dechet_\d{4}-\d{2}\.xlsx$/.test(x.name) && w.actualRowCount === 2 && w.getCell('A2').value === ref && w.getImages().length === 3 && wb.getWorksheet('ACTIONS').actualRowCount === 4, x.name);
     await a.getByTestId('export-format').getByRole('button', { name: 'PowerPoint' }).click(); const pp = await save('export-ppt'); const zz = await JSZip.loadAsync(fs.readFileSync(pp.f)); const tx = (await Promise.all(Object.keys(zz.files).filter((n) => /slides\/slide\d+\.xml$/.test(n)).map((n) => zz.file(n).async('string')))).join(' ').replace(/<[^>]+>/g, ' ');
-    ok('Rapport PowerPoint des constats', /^IMACAB_Constat_anomalie_\d{4}-\d{2}\.pptx$/.test(pp.name) && tx.includes('Rapport Constat anomalie') && tx.includes(ref) && tx.includes('Broyage') === false && tx.includes('Resp Prod') && Object.keys(zz.files).filter((n) => /media\/image/.test(n)).length >= 3, pp.name); await A.shot('c10-rapport'); }
+    ok('Rapport PowerPoint des constats', /^IMACAB_Constat_anomalie_dechet_\d{4}-\d{2}\.pptx$/.test(pp.name) && tx.includes('Rapport Constat anomalie déchet') && tx.includes(ref) && tx.includes('Broyage') === false && tx.includes('Resp Prod') && Object.keys(zz.files).filter((n) => /media\/image/.test(n)).length >= 3, pp.name); await A.shot('c10-rapport'); }
   await a.goto(URL + '#/constats/historique'); await a.getByTestId('constat-card').filter({ hasText: ref }).click(); await a.getByTestId('constat-status').waitFor(); ok('Retour vers l’historique d’où l’on vient', await vis(a.getByRole('button', { name: 'Historique des constats' })));
   ok('Constat soldé : verrouillé chez l’agent', await until(async () => (await u.getByTestId('constat-status').textContent()).includes('Soldé') && !(await u.getByTestId('constat-edit').count()) && !(await u.getByTestId('add-actions').count()), 15000));
   await a.getByTestId('constat-reopen').click(); await a.getByTestId('confirm-ok').click();
@@ -192,7 +192,7 @@ const editMachine = async (p, name) => {
 
   // --- Bureau
   const W = await a.context().newPage(); await W.setViewportSize({ width: 1366, height: 860 }); await W.goto(URL + '#/constats');
-  ok('Bureau : menu « Constat anomalie »', await vis(W.locator('aside').getByText('Constat anomalie'))); await W.screenshot({ path: path.join(OUT, 'c7-bureau.png') });
+  ok('Bureau : menu « Constat anomalie déchet »', await vis(W.locator('aside').getByText('Constat anomalie déchet'))); await W.screenshot({ path: path.join(OUT, 'c7-bureau.png') });
   ok('Aucune erreur JavaScript', errors.length === 0, errors.join(' | ').slice(0, 400));
   await browser.close();
   console.log(`\n${results.filter(Boolean).length}/${results.length} vérifications réussies`);

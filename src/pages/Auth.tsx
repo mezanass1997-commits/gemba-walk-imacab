@@ -13,7 +13,7 @@ function Shell({ children, title, subtitle }: { children: ReactNode; title: stri
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center gap-3 mb-6 text-center">
           <span className="bg-white rounded-2xl px-5 py-4 shadow"><img src={LOGO} alt={APP_NAME} className="h-32 w-auto" /></span>
-          <div className="text-[10px] min-[400px]:text-xs font-semibold uppercase tracking-wide text-slate-400 whitespace-nowrap">Suivi journalier · Gemba Walk · Constat anomalie</div>
+          <div className="text-[10px] min-[400px]:text-xs font-semibold uppercase tracking-wide leading-relaxed text-slate-400">Suivi journalier · Gemba Walk<br />Constat anomalie déchet</div>
         </div>
         <div className="card p-5">
           <h1 className="text-xl font-bold mb-1">{title}</h1>

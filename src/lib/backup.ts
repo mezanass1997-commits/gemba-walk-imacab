@@ -12,7 +12,7 @@ export interface Backup { app: string; version: number; exportedAt: string; data
 
 export const TABLE_LABELS: Record<TableName, string> = {
   zones: 'Zones', machines: 'Machines', operators: 'Opérateurs', categories: 'Catégories', rounds: 'Tours',
-  inspections: 'Inspections', deviations: 'Écarts', constats: 'Constats d’anomalie', photos: 'Photos', settings: 'Paramètres'
+  inspections: 'Inspections', deviations: 'Écarts', constats: 'Constats anomalie déchet', photos: 'Photos', settings: 'Paramètres'
 };
 
 export async function buildBackup(): Promise<Backup> {

@@ -8,11 +8,11 @@ import { describeRange, monthKeyLabel, resolveRange, type Filters } from './stat
 import { frDate, pct as share, today } from './utils';
 
 /* Rapports Excel et PowerPoint des constats d'anomalie, générés sur l'appareil. */
-export const CONSTAT_REPORT = 'Rapport Constat anomalie';
+export const CONSTAT_REPORT = 'Rapport Constat anomalie déchet';
 export interface ConstatReportOptions { photos?: Map<string, Thumb>; logo?: Thumb | null; }
 export function constatReportFile(f: Filters, todayStr = today()): string {
   const from = resolveRange(f, todayStr).from;
-  return `IMACAB_Constat_anomalie_${f.period === 'monthpick' && from ? from.slice(0, 7) : todayStr}`;
+  return `IMACAB_Constat_anomalie_dechet_${f.period === 'monthpick' && from ? from.slice(0, 7) : todayStr}`;
 }
 const MAX_XL_PHOTOS = 3, MAX_SLIDES = 30, SLIDE_PHOTOS = 4;
 /** Constats présentés avec leurs photos : en cours d'abord */
@@ -114,7 +114,7 @@ export async function buildConstatWorkbook(constats: Constat[], f: Filters, opts
 /* ---------- PowerPoint ---------- */
 export async function buildConstatPresentation(constats: Constat[], f: Filters, opts: ConstatReportOptions = {}): Promise<{ blob: Blob; filename: string }> {
   const t = today(), s = constatStats(filterConstats(constats, f, t), t), period = describeRange(f, t);
-  const d = await createDeck({ title: `${CONSTAT_REPORT} – ${period}`, cover: CONSTAT_REPORT, period, subtitle: 'Déchets de production : constats, décisions et actions', footer: `IMACAB Constat anomalie  ·  ${period}`, logo: opts.logo });
+  const d = await createDeck({ title: `${CONSTAT_REPORT} – ${period}`, cover: CONSTAT_REPORT, period, subtitle: 'Déchets de production : constats, décisions et actions', footer: `IMACAB Constat anomalie déchet  ·  ${period}`, logo: opts.logo });
   const { header, framedImage, pill } = d;
   const lateColor = (v: string) => (v === 'En retard' ? COL.red : v === 'Soldé' ? COL.green : 'B45309');
 

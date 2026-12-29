@@ -218,7 +218,7 @@ const editMachine = async (p, name) => {
 
   // --- Tableau de bord : les trois suivis
   await page.goto(URL + '#/'); await page.getByTestId('home-jour').waitFor();
-  ok('Accueil : Suivi journalier, GEMBA WALK et Constat anomalie', await vis(page.getByTestId('home-hebdo')) && await vis(page.getByTestId('home-constats')));
+  ok('Accueil : Suivi journalier, GEMBA WALK et Constat anomalie déchet', await vis(page.getByTestId('home-hebdo')) && await vis(page.getByTestId('home-constats')));
   { const v = (id) => page.getByTestId(id).textContent(); const got = [await v('home-jour-releves'), await v('home-jour-soldes'), (await v('home-jour-realisation')).replace(/\s/g, ''), await v('home-jour-open'), await v('home-hebdo-releves'), await v('home-constats-n')];
     ok('Accueil : chiffres du suivi, rien dans les deux autres', JSON.stringify(got) === JSON.stringify(['3', '0', '60%', '3', '0', '0']), got.join(' ')); }
   ok('Accueil : graphique d’évolution', await vis(page.getByTestId('home-jour').getByTestId('evolution').locator('svg')) && await vis(page.getByTestId('home-hebdo').getByText('Pas encore de données')));

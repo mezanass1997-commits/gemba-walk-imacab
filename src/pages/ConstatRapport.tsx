@@ -22,7 +22,7 @@ export default function ConstatRapport() {
   });
   return (
     <div>
-      <PageHeader title={CONSTAT_REPORT} subtitle="Excel ou PowerPoint, seulement avec les constats d’anomalie" />
+      <PageHeader title={CONSTAT_REPORT} subtitle="Excel ou PowerPoint, seulement avec les constats d’anomalie déchet" />
       <FormatChoice report={report} />
       <div className="card p-4 mb-3">
         <div className="label">Constats à exporter</div>

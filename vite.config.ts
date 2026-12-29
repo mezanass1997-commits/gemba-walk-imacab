@@ -26,7 +26,7 @@ export default defineConfig(({ mode }) => ({
       manifest: {
         name: 'IMACAB Service 5S & Méthodes',
         short_name: '5S & Méthodes',
-        description: "Suivi journalier, Gemba Walk et constats d'anomalie",
+        description: "Suivi journalier, Gemba Walk et constats d'anomalie déchet",
         lang: 'fr',
         start_url: './',
         scope: './',

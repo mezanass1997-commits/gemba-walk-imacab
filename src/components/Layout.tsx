@@ -11,7 +11,7 @@ export const NAV = [
   { to: '/', label: 'Tableau de bord', short: 'Accueil', icon: LayoutDashboard, end: true },
   { to: '/tour', label: 'Suivi journalier', short: 'Suivi', icon: ClipboardCheck },
   { to: '/hebdo', label: 'GEMBA WALK', short: 'Gemba Walk', icon: CalendarRange },
-  { to: '/constats', label: 'Constat anomalie', short: 'Constat', icon: FileWarning },
+  { to: '/constats', label: 'Constat anomalie déchet', short: 'Constat', icon: FileWarning },
   { to: '/parametres', label: 'Paramètres', short: 'Paramètres', icon: Settings }
 ];
 /** Téléphone : quatre pages dans la barre du bas ; Paramètres (comptes, zones et machines) est dans l'en-tête */
