@@ -1,12 +1,12 @@
 import Dexie, { type Table, type Transaction } from 'dexie';
-import type { Zone, Machine, Operator, Category, Round, Inspection, Deviation, Photo, Setting, Constat } from './types';
+import type { Zone, Machine, Operator, Category, Round, Inspection, Deviation, Photo, Setting, Constat, Reclamation } from './types';
 import { normalizeSeverity } from './lib/defaults';
 
 /* ---------- Copie locale synchronisée avec Firebase ----------
    L'application lit et écrit dans cette base locale (rapide, utilisable hors réseau).
    Chaque écriture locale est transmise au module de synchronisation (envoi vers Firestore) ;
    les données reçues de Firestore sont écrites dans une transaction « distante » qui n'est pas renvoyée. */
-export const SYNCED_TABLES = ['zones', 'machines', 'operators', 'categories', 'rounds', 'inspections', 'deviations', 'constats', 'photos', 'settings'] as const;
+export const SYNCED_TABLES = ['zones', 'machines', 'operators', 'categories', 'rounds', 'inspections', 'deviations', 'constats', 'reclamations', 'photos', 'settings'] as const;
 export type SyncedTable = typeof SYNCED_TABLES[number];
 export interface LocalChange { table: SyncedTable; op: 'set' | 'update' | 'delete'; key: string; obj: any; mods?: Record<string, unknown>; }
 let changeHandler: ((c: LocalChange) => void) | null = null;
@@ -27,6 +27,7 @@ export class TdlDB extends Dexie {
   inspections!: Table<Inspection, string>;
   deviations!: Table<Deviation, string>;
   constats!: Table<Constat, string>;
+  reclamations!: Table<Reclamation, string>;
   photos!: Table<Photo, string>;
   settings!: Table<Setting, string>;
 
@@ -52,6 +53,8 @@ export class TdlDB extends Dexie {
     });
     // v3 : constats d'anomalie (déchets)
     this.version(3).stores({ constats: 'id, date, machineId, status' });
+    // v4 : réclamations déchets (constat anomalie déchet)
+    this.version(4).stores({ reclamations: 'id, date, zoneId, statut' });
     // Pas de données initiales ici : les catégories par défaut sont créées une seule fois
     // dans Firebase à la première installation, puis reçus par chaque appareil.
     for (const name of SYNCED_TABLES) {

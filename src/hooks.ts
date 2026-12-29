@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
+import { ANOMALIES, ANOMALIES_KEY, sanitizeAnomalies, type Anomalie } from './lib/reclamations';
 import { allowedZones, useSession } from './lib/session';
 import { ofKind, type TourKind } from './lib/hebdo';
 
@@ -16,8 +17,9 @@ export function useData(kind: TourKind | 'tout' = 'jour') {
   const inspections = useLiveQuery(() => db.inspections.toArray(), []);
   const deviations = useLiveQuery(() => db.deviations.toArray(), []);
   const constats = useLiveQuery(() => db.constats.toArray(), []);
+  const reclamations = useLiveQuery(() => db.reclamations.toArray(), []);
   const session = useSession();
-  const loading = !machines || !zones || !categories || !inspections || !deviations || !constats;
+  const loading = !machines || !zones || !categories || !inspections || !deviations || !constats || !reclamations;
   const sortByName = <T extends { name: string }>(a: T[]) => [...a].sort((x, y) => x.name.localeCompare(y.name, 'fr', { numeric: true }));
   // Agent 5S : seulement les zones de son compte (l'administrateur voit tout)
   const allowed = allowedZones(session.profile);
@@ -33,7 +35,8 @@ export function useData(kind: TourKind | 'tout' = 'jour') {
     categories: categories ?? [],
     inspections: kind === 'tout' ? allInspections : ofKind(allInspections, kind),
     deviations: kind === 'tout' ? allDeviations : ofKind(allDeviations, kind),
-    constats: (constats ?? []).filter((c) => inZone(c.zoneId))
+    constats: (constats ?? []).filter((c) => inZone(c.zoneId)),
+    reclamations: (reclamations ?? []).filter((c) => inZone(c.zoneId))
   };
 }
 export type AppData = ReturnType<typeof useData>;
@@ -71,4 +74,10 @@ export function useStoredState<T>(key: string, initial: T): [T, (v: T) => void] 
   const [v, setV] = useState<T>(() => { try { const s = sessionStorage.getItem(key); return s ? { ...initial, ...JSON.parse(s) } : initial; } catch { return initial; } });
   const set = (nv: T) => { setV(nv); try { sessionStorage.setItem(key, JSON.stringify(nv)); } catch { /* */ } };
   return [v, set];
+}
+
+/** Anomalies proposées : la liste de l'administrateur si elle existe, sinon celle du classeur « Suivi des réclamations déchets » */
+export function useAnomalies(): Anomalie[] {
+  const v = useLiveQuery(() => db.settings.get(ANOMALIES_KEY), []);
+  return useMemo(() => (v ? sanitizeAnomalies(v.value) : ANOMALIES), [v]);
 }

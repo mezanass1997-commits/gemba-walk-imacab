@@ -7,8 +7,8 @@ import { SEVERITIES, STATUSES } from '../lib/defaults';
 import { mondayOf, weekLabel, weekOptions, weekShort } from '../lib/hebdo';
 import { cx, today } from '../lib/utils';
 
-/** Constats : sans catégorie ni sévérité */
-export const CONSTAT_BAR: Pick<Props, 'periods' | 'hide'> = { periods: ['week', 'month', 'monthpick', 'all', 'custom'], hide: ['categoryId', 'severity'] };
+/** Constats déchet : sans catégorie, sévérité ni statut (choisi à part) */
+export const CONSTAT_BAR: Pick<Props, 'periods' | 'hide'> = { periods: ['week', 'month', 'monthpick', 'all', 'custom'], hide: ['categoryId', 'severity', 'status'] };
 /** Gemba Walk : période choisie par semaine ou par mois */
 export const HEBDO_BAR: Pick<Props, 'periods'> = { periods: ['weekpick', 'month', 'monthpick', 'all'] };
 

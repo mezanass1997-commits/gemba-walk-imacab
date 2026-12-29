@@ -118,7 +118,8 @@ export interface Photo { id: string; dataUrl: string; createdAt: string; zoneId?
 export interface Setting { key: string; value: unknown; }
 
 /** Compte de l'application (Firebase) */
-export type Role = 'admin' | 'agent';
+/** « dechet » : service déchet (Valorisation), qui voit seulement les constats anomalie déchet, dans toutes les zones */
+export type Role = 'admin' | 'agent' | 'dechet';
 export interface Profile {
   /** identité de l'agent : auteur de ses saisies, ne change jamais */
   uid: string;
@@ -133,7 +134,32 @@ export interface Profile {
   createdAt?: string;
 }
 
-/* ---------- Constats d'anomalie (fiche de traitement des déchets de production) ---------- */
+/* ---------- Constat anomalie déchet : réclamations entre l'agent 5S, le service déchet et la production ---------- */
+export type Sens = 'vers_dechet' | 'vers_prod';
+export type StatutRecl = 'en_cours' | 'traite';
+export interface Reclamation {
+  id: string;
+  ref: string;                     // R-EXT-001 : suite de numéros par zone
+  sens: Sens;
+  /* Réclamation : remplie par celui qui constate */
+  date: string; delai: string;     // « à faire avant le »
+  zoneId: string | null; zoneName: string;
+  /** Machine de la zone, ou « Zone déchets » (machineId null) */
+  machineId: string | null; machineCode: string; machineName: string;
+  benne: string;
+  anomalie: string; typeProbleme: string; description: string;
+  signalePar: string; serviceSignale: string; serviceAgit: string;
+  action: string; impact: string;
+  photosAvant: string[];
+  /* Traitement : rempli par le service qui agit */
+  statut: StatutRecl; actionRealisee: string; traitePar: string; traiteLe: string; photosApres: string[];
+  /** Fiche signée par les deux services, en 2 exemplaires */
+  signe: boolean;
+  createdBy: string | null; createdByName: string; createdAt: string;
+  updatedBy: string | null; updatedByName: string; updatedAt: string;
+}
+
+/* ---------- Anciens constats (fiche de traitement des déchets de production) : encore lisibles, plus créés ---------- */
 export type ConstatStatus = 'en_cours' | 'solde';
 /** Ligne du plan d'action (cause / action) ou des actions finales */
 export interface WasteAction { id: string; cause: string; action: string; responsable: string; delai: string; etat: ConstatStatus; soldeLe: string; }

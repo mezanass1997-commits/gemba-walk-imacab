@@ -4,7 +4,7 @@ rules_version = '2';
 // - un agent 5S lit et écrit seulement les zones de son compte ;
 // - il modifie ou supprime seulement les écarts qu'il a saisis, et peut solder tout écart de ses zones ;
 // - il ajoute, affecte, retire ou supprime les opérateurs de ses zones ;
-// - il saisit des constats d'anomalie et suit leurs actions (la décision est saisie par l'administrateur) ;
+// - il saisit les constats anomalie déchet de ses zones ; le service déchet voit et traite ceux de toutes les zones, et saisit les siens ;
 // - l'administrateur donne un nouveau mot de passe à un agent, qui garde son compte et son historique ;
 // - l'administrateur voit tout, gère zones, machines, opérateurs, catégories, postes et comptes.
 service cloud.firestore {
@@ -15,6 +15,8 @@ service cloud.firestore {
     function active() { return signedIn() && exists(profPath()) && prof().get('actif', true) == true; }
     function admin() { return active() && prof().get('role', '') == 'admin'; }
     function inZone(z) { return active() && (prof().get('role', '') == 'admin' || z in prof().get('zones', [])); }
+    // Service déchet : seulement les constats anomalie déchet (réclamations), dans toutes les zones
+    function dechet() { return active() && prof().get('role', '') == 'dechet'; }
     function setupPath() { return /databases/$(database)/documents/config/setup; }
     function d() { return request.resource.data; }
     // Chaque écriture porte l'heure du serveur (syncAt) et son auteur (by) : base de la synchronisation des appareils
@@ -41,7 +43,7 @@ service cloud.firestore {
       return d().keys().hasOnly(['name', 'identifiant', 'role', 'zones', 'actif', 'createdAt', 'ident'])
         && d().name is string && d().name.size() <= 80
         && d().identifiant is string && d().identifiant.size() <= 40
-        && d().role in ['admin', 'agent']
+        && d().role in ['admin', 'agent', 'dechet']
         && d().zones is list && d().zones.size() <= 30
         && d().actif is bool
         && shortStr('ident', 128);
@@ -127,7 +129,7 @@ service cloud.firestore {
                   'operatorId', 'operatorName', 'operatorIds', 'operatorNames', 'syncAt', 'by'])));
     }
 
-    // Constats d'anomalie d'une zone (fiche de traitement des déchets de production).
+    // Anciens constats d'une zone (fiche de traitement des déchets de production) : encore lisibles, plus créés par l'application.
     // - tout agent de la zone crée un constat, suit les actions, ajoute des photos et les résultats ;
     // - l'auteur modifie son constat ; la décision et la validation sont saisies par l'administrateur ;
     // - un constat soldé n'est plus modifié que par l'administrateur.
@@ -158,14 +160,37 @@ service cloud.firestore {
                      'updatedBy', 'updatedByName', 'updatedAt', 'syncAt', 'by'])))));
     }
 
-    // Photos (avant / après, constats d'anomalie) d'une zone : image JPEG ou PNG en texte, moins de 1 Mo.
+    // Constats anomalie déchet d'une zone : réclamations entre l'agent 5S, le service déchet et la production.
+    // - l'agent 5S crée ceux de la partie Production (vers_dechet), le service déchet les siens (vers_prod) ;
+    // - l'auteur modifie ou supprime sa réclamation tant qu'elle n'est pas traitée ;
+    // - les deux services remplissent le traitement (statut, action réalisée, photos après, signature).
+    function inRecl(z) { return inZone(z) || dechet(); }
+    function validRecl() {
+      return d().get('syncAt', null) == request.time && d().get('by', '') == request.auth.uid && d().size() <= 45
+        && d().get('sens', '') in ['vers_dechet', 'vers_prod'] && d().get('statut', '') in ['en_cours', 'traite']
+        && shortStr('anomalie', 200) && shortStr('description', 2000) && shortStr('action', 2000) && shortStr('actionRealisee', 2000) && shortStr('benne', 120) && shortStr('machineName', 200) && shortStr('ref', 60)
+        && shortList('photosAvant', 4) && shortList('photosApres', 4);
+    }
+    match /zones/{z}/reclamations/{id} {
+      allow read: if inRecl(z);
+      allow create: if inRecl(z) && zoneOk(z) && validRecl() && notDeleted()
+        && (admin() || (d().get('createdBy', null) == me() && d().statut == 'en_cours' && d().sens == (dechet() ? 'vers_prod' : 'vers_dechet')));
+      allow update: if inRecl(z) && zoneOk(z) && validRecl() && sameAuthor() && d().sens == resource.data.sens
+        && (admin() || (isAuthor() && resource.data.get('statut', '') != 'traite')
+            || (notDeleted() && changed().hasOnly(['statut', 'actionRealisee', 'traitePar', 'traiteLe', 'photosApres', 'signe',
+                 'updatedBy', 'updatedByName', 'updatedAt', 'syncAt', 'by'])));
+    }
+
+    // Photos (avant / après, constats) d'une zone : image JPEG ou PNG en texte, moins de 1 Mo.
+    // Le service déchet lit une photo par son identifiant (celles de ses constats), jamais la liste.
     match /zones/{z}/photos/{pid} {
-      allow read: if inZone(z);
-      allow create: if inZone(z) && zoneOk(z)
+      allow get: if inRecl(z);
+      allow list: if inZone(z);
+      allow create: if inRecl(z) && zoneOk(z)
         && d().keys().hasOnly(['id', 'dataUrl', 'createdAt', 'zoneId', 'createdBy'])
         && d().dataUrl is string && d().dataUrl.size() < 1000000 && d().dataUrl[0:11] == 'data:image/'
         && (admin() || d().get('createdBy', null) == me());
-      allow delete: if inZone(z) && (admin() || isAuthor());
+      allow delete: if inRecl(z) && (admin() || isAuthor());
     }
   }
 }

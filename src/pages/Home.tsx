@@ -7,8 +7,8 @@ import { Empty, Field } from '../components/ui';
 import { CategoryDonut, EvolutionChart, type DonutRow } from '../components/Charts';
 import { ScopePicker, useScope } from '../components/Scope';
 import { ofKind, type TourKind } from '../lib/hebdo';
-import { constatFigures, constatSeries, customRange, evolution, periodView, tourFigures, tourSeries, within, type HomeFilter, type HomePeriod } from '../lib/overview';
-import { constatStats, fmtKg } from '../lib/constatStats';
+import { customRange, evolution, periodView, reclFigures, reclSeries, tourFigures, tourSeries, within, type HomeFilter, type HomePeriod } from '../lib/overview';
+import { reclStats } from '../lib/reclamations';
 import { computeStats, EMPTY_FILTERS } from '../lib/stats';
 import { cx, fmtPct, pct, today } from '../lib/utils';
 
@@ -110,24 +110,20 @@ function TourBlock({ kind, data, f }: { kind: TourKind; data: AppData; f: HomeFi
 }
 
 function ConstatBlock({ data, f }: { data: AppData; f: HomeFilter }) {
-  const v = periodView(f, today(), 'constats'), evo = evolution(f, today(), 'constats'), per = evo.title.replace('Évolution ', '');
-  const series = constatSeries(data.constats, evo.list), all = constatStats(data.constats), shown = constatStats(data.constats.filter((c) => within(c.date, v.range)));
-  const now = constatFigures(data.constats, v.range), prev = constatFigures(data.constats, v.prev);
-  const types: DonutRow[] = shown.byType.filter((t) => t.constats > 0).map((t) => ({ id: t.key, name: t.label, color: t.color, count: t.constats, pct: pct(t.constats, shown.total) }));
+  const v = periodView(f, today(), 'constats'), evo = evolution(f, today(), 'constats'), l = data.reclamations;
+  const now = reclFigures(l, v.range), prev = reclFigures(l, v.prev), all = reclStats(l), shown = reclStats(l.filter((c) => within(c.date, v.range)));
+  const types: DonutRow[] = shown.parType.filter((t) => t.recues > 0).map((t) => ({ id: t.key, name: t.label, color: t.color, count: t.recues, pct: pct(t.recues, shown.recues) }));
   return (
     <Block id="constats">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4">
-        <Figure label={`Constats ${v.cur}`} value={String(now.constats)} diff={now.constats - prev.constats} versus={v.before} testid="home-constats-n" />
-        <Figure label={`Déchet ${v.cur}`} value={fmtKg(now.kg)} diff={Math.round((now.kg - prev.kg) * 100) / 100} versus={v.before} fmt={fmtKg} testid="home-constats-kg" />
-        <Figure label="Décisions à prendre" value={String(all.waiting)} note={`${all.open} constat(s) en cours`} tone={all.waiting ? 'amber' : undefined} testid="home-constats-waiting" />
-        <Figure label="Actions en retard" value={String(all.actions.late)} note={`${all.actions.open} action(s) en cours`} tone={all.actions.late ? 'red' : undefined} testid="home-constats-late" />
+        <Figure label={`Constats ${v.cur}`} value={String(now.recues)} diff={now.recues - prev.recues} versus={v.before} testid="home-constats-n" />
+        <Figure label={`Traités ${v.cur}`} value={String(now.traitees)} diff={now.traitees - prev.traitees} versus={v.before} testid="home-constats-traites" />
+        <Figure label="À traiter" value={String(all.aTraiter)} note="toutes dates" tone={all.aTraiter ? 'amber' : undefined} testid="home-constats-open" />
+        <Figure label="En retard" value={String(all.retard)} note="délai dépassé" tone={all.retard ? 'red' : undefined} testid="home-constats-late" />
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="space-y-5 min-w-0">
-          <Chart title={`Déchet en kg ${per}`}><EvolutionChart data={series} series={[{ key: 'kg', name: 'Déchet', color: '#d97706', fmt: fmtKg }]} /></Chart>
-          <Chart title={`Constats ${per}`}><EvolutionChart data={series} series={[{ key: 'constats', name: 'Constats', color: '#2b7de9' }]} /></Chart>
-        </div>
-        <Chart title={`Constats par type ${v.cur}`}>{shown.total ? <CategoryDonut data={types} total={shown.total} unit="constats" /> : <Nothing>Aucun constat sur cette période.</Nothing>}</Chart>
+        <Chart title={evo.title}><EvolutionChart data={reclSeries(l, evo.list)} series={[{ key: 'recues', name: 'Constats reçus', color: '#2b7de9' }, { key: 'traitees', name: 'Constats traités', color: '#16a34a' }]} height="h-56" /></Chart>
+        <Chart title={`Constats par type de problème ${v.cur}`}>{shown.recues ? <CategoryDonut data={types} total={shown.recues} unit="constats" /> : <Nothing>Aucun constat sur cette période.</Nothing>}</Chart>
       </div>
     </Block>
   );

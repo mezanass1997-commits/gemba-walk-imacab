@@ -4,6 +4,7 @@ import { useOnline } from '../hooks';
 import { useSyncState } from '../lib/sync';
 import { LOGO } from '../lib/app';
 import { useSession } from '../lib/session';
+import { roleLabel } from './Accounts';
 import { cx } from '../lib/utils';
 import { useEffect } from 'react';
 
@@ -16,6 +17,8 @@ export const NAV = [
 ];
 /** Téléphone : quatre pages dans la barre du bas ; Paramètres (comptes, zones et machines) est dans l'en-tête */
 const BAR = NAV.slice(0, 4);
+/** Service déchet : seulement les constats, et son compte */
+const NAV_DECHET = NAV.filter((n) => n.to === '/constats' || n.to === '/parametres');
 
 function Logo() {
   return (
@@ -43,6 +46,7 @@ function SyncBadge({ compact }: { compact?: boolean }) {
 export default function Layout() {
   const session = useSession();
   const loc = useLocation();
+  const dechet = session.profile?.role === 'dechet', nav = dechet ? NAV_DECHET : NAV, bar = dechet ? NAV_DECHET : BAR;
   useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
   const cell = 'flex flex-col items-center justify-center gap-0.5 h-16 text-[10px] min-[400px]:text-[11px] font-bold min-w-0';
   const tint = (on: boolean) => (on ? 'text-brand-600 dark:text-brand-400' : 'text-slate-500 dark:text-slate-400');
@@ -52,7 +56,7 @@ export default function Layout() {
       <aside className="hidden lg:flex fixed inset-y-0 left-0 w-64 flex-col bg-ink-900 border-r border-ink-800 p-4 gap-6">
         <Logo />
         <nav className="flex flex-col gap-1">
-          {NAV.map((n) => (
+          {nav.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end}
               className={({ isActive }) => cx('flex items-center gap-3 rounded-xl px-3 py-3 font-semibold text-[15px] transition',
                 isActive ? 'bg-brand-600 text-white' : 'text-slate-300 hover:bg-ink-800')}>
@@ -62,7 +66,7 @@ export default function Layout() {
         </nav>
         <div className="mt-auto space-y-2">
           <SyncBadge />
-          <div className="text-sm text-slate-300 font-semibold truncate" data-testid="current-user">{session.profile?.name}<span className="block text-xs text-slate-500 font-medium">{session.profile?.role === 'admin' ? 'Administrateur' : 'Agent 5S'}</span></div>
+          <div className="text-sm text-slate-300 font-semibold truncate" data-testid="current-user">{session.profile?.name}<span className="block text-xs text-slate-500 font-medium">{roleLabel(session.profile?.role ?? 'agent')}</span></div>
         </div>
       </aside>
 
@@ -81,8 +85,8 @@ export default function Layout() {
 
       {/* Barre de navigation mobile */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-ink-900/95 backdrop-blur border-t border-slate-200 dark:border-ink-800 safe-bottom">
-        <div className="grid grid-cols-4">
-          {BAR.map((n) => (
+        <div className={cx('grid', dechet ? 'grid-cols-2' : 'grid-cols-4')}>
+          {bar.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => cx(cell, tint(isActive))}>
               {({ isActive }) => (<>
                 <span className={cx('rounded-full px-3 py-1', isActive && 'bg-brand-50 dark:bg-brand-500/15')}><n.icon size={22} /></span>

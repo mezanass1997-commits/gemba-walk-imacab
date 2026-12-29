@@ -34,7 +34,7 @@ GitHub Pages gratuit demande un dépôt **public**. Le dépôt ne contient ni do
 
 1. Ouvre l'adresse du site. L'écran **Première installation** demande ton nom, un identifiant et un mot de passe : c'est le compte **administrateur**. Cet écran n'apparaît qu'une fois.
 2. L'assistant propose ensuite de créer les zones et les machines. Ou bien, à la main : **Paramètres** > **Zones et machines** > **Ajouter une zone**, puis **Ajouter une machine** dans la zone. Ou encore : **Paramètres** > **Importer la base (Excel)**.
-3. **Paramètres** > **Comptes des agents 5S** > **Créer un compte agent** : nom, identifiant (ex. `k.nom`), mot de passe, et ses **zones**. Donne-lui son identifiant et son mot de passe ; il peut le changer dans **Paramètres** > **Mon compte**.
+3. **Paramètres** > **Comptes** > **Créer un compte** : nom, identifiant (ex. `k.nom`), mot de passe, et ses **zones**. Donne-lui son identifiant et son mot de passe ; il peut le changer dans **Paramètres** > **Mon compte**.
 
 ## 4. Reprendre les données de l'ancienne version (hors ligne)
 
@@ -52,11 +52,11 @@ Un nouvel APK n'est nécessaire que si l'application Android elle-même change (
 
 ## 6. Mot de passe oublié, agent qui part
 
-**Paramètres** > **Comptes des agents 5S** > la **clé** à côté de l'agent : écrire un nouveau mot de passe et le lui donner. Il garde son identifiant, ses zones, son historique et ses droits sur ses écarts ; l'ancien mot de passe ne marche plus.
+**Paramètres** > **Comptes** > la **clé** à côté de l'agent : écrire un nouveau mot de passe et le lui donner. Il garde son identifiant, ses zones, son historique et ses droits sur ses écarts ; l'ancien mot de passe ne marche plus.
 
 Firebase ne permet pas à l'application de changer le mot de passe d'un autre compte : elle crée une nouvelle connexion (`identifiant+clé@…`), y déplace le profil avec la même identité (`ident`) et note la clé dans `logins/{identifiant}`. L'ancienne connexion reste dans la console, sans profil, donc sans accès. Si c'est l'administrateur qui oublie le sien : un autre administrateur peut le changer de la même façon ; sinon, console Firebase.
 
-Bloquer un agent : **Comptes des agents 5S** > crayon > décocher **Compte actif**. Il est déconnecté aussitôt.
+Bloquer un agent : **Comptes** > crayon > décocher **Compte actif**. Il est déconnecté aussitôt.
 
 ## Suivi journalier et GEMBA WALK
 
@@ -75,13 +75,17 @@ Avant fin décembre 2026, les fiches étaient saisies par poste et avec des opé
 
 ## Page « Constat anomalie déchet »
 
-Reprend la fiche papier « Fiche de traitement des déchets de production » : machine ou emplacement, type et quantité de déchet, description, jusqu'à 8 photos, plan d'action (action, responsable, délai, état, cause en option), décision de la production, résultats, actions finales, validation.
+Faite d'après le classeur « Suivi des réclamations déchets » : mêmes rubriques, mêmes anomalies, mêmes indicateurs.
 
-- **Agent 5S** : saisit des constats dans ses zones, modifie les siens, suit et solde les actions de sa zone, ajoute photos et résultats.
-- **Administrateur** : saisit en plus la décision et la validation (Responsable Production, Directeur Production), solde ou rouvre le constat. Un constat soldé n'est plus modifiable par les agents.
-- **Suivi des actions** : toutes les actions de tous les constats, celles en retard d'abord ; un appui sur le rond solde l'action.
-- **Fiche Word** : le constat rempli dans la mise en page de la fiche papier, avec les photos en annexe et la place pour les visas. Le modèle est `src/assets/fiche-dechets.docx` (repères `{{champ}}`, remplacés par `src/lib/fiche.ts`).
-- Tant que les règles de `firestore.rules` qui ouvrent `constats` ne sont pas publiées, la page l'indique et la saisie est bloquée ; le reste de l'application n'est pas touché.
+- **Partie Production** : l'agent 5S réclame au service déchet. **Partie Service déchet** : le service déchet réclame à la production.
+- Choisir l'**anomalie** remplit l'action demandée, l'impact attendu et le service qui agit (tout reste modifiable). La liste se change dans **Paramètres** > **Anomalies déchet**.
+- **Télécharger le constat (PDF)** : la fiche à signer, deux pages, un exemplaire par service. Elle marche aussi hors ligne (`src/lib/ficheConstat.ts`, `src/lib/pdf.ts`).
+- **Traitement** : statut, action réalisée, photos après, traité par, traité le, puis « Fiche signée ». Rempli par l'un ou l'autre service. Statut : En cours ou Traité ; situation : En cours, En retard (délai dépassé), Traité.
+- **Comptes** : un agent 5S voit ses zones et saisit la partie Production. Un compte **Service déchet** (**Paramètres** > **Comptes** > rôle) voit seulement cette page, dans toutes les zones, et saisit sa partie. L'auteur modifie ou supprime sa réclamation tant qu'elle n'est pas traitée ; l'administrateur toujours.
+- **N° du constat** : une suite par zone (`R-EXT-001`).
+- Les **anciennes fiches** (type de déchet, kg, décision, fiche Word) restent lisibles en bas de l'**Historique**. Elles ne comptent pas dans les indicateurs.
+
+Technique : `zones/<zone>/reclamations/<id>` dans Firestore, `src/lib/reclamations.ts` (règles, calculs), `src/lib/reclamationRepo.ts` (écritures), `src/lib/reclamationReport.ts` (Excel et PowerPoint). Tant que les règles ne sont pas republiées, la page prévient et la saisie est bloquée ; le reste de l'application marche.
 
 ## 7. Sécurité (à faire une fois dans la console Firebase, conseillé)
 
@@ -116,7 +120,7 @@ Données Firestore :
 - `config/setup` : propriétaire de l'installation (premier compte = administrateur).
 - `users/<uid>` : nom, identifiant, rôle (`admin` ou `agent`), zones, actif ; `users/<uid>/rounds/<id>` : état et participants de ses tours.
 - `zones/<id>`, `machines/<id>`, `operators/<id>`, `categories/<id>`, `settings/<clé>` : référentiels.
-- `zones/<zone>/inspections/<id>`, `zones/<zone>/deviations/<id>`, `zones/<zone>/constats/<id>`, `zones/<zone>/photos/<id>` : saisies et photos de chaque zone.
+- `zones/<zone>/inspections/<id>`, `zones/<zone>/deviations/<id>`, `zones/<zone>/reclamations/<id>` (constats déchet), `zones/<zone>/constats/<id>` (anciennes fiches), `zones/<zone>/photos/<id>` : saisies et photos de chaque zone.
 
 Chaque document synchronisé porte `syncAt` (heure du serveur), `by` (auteur de l'écriture) et `deleted` (suppression transmise aux autres appareils).
 

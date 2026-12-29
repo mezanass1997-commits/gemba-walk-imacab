@@ -1,14 +1,10 @@
-import type { Constat, ConstatStatus, Profile, WasteAction } from '../types';
-import { today } from './utils';
+import type { Constat, WasteAction } from '../types';
 
-/* Page « Constat anomalie déchet » : mêmes rubriques que la fiche papier « Fiche de traitement des déchets de production ». */
+/* Anciennes fiches « traitement des déchets de production » : encore lisibles et téléchargeables, plus créées. */
 export const WASTE_TYPES = ['Cuivre', 'Aluminium', 'PVC', 'PR / PE', 'Câble'];
 export const OTHER_TYPE = 'Autre';
 export const DECISIONS = ['Recycler', 'Réutiliser', 'Vendre', 'Éliminer'];
-export const MAX_PHOTOS = 8;
-/** Limite des règles Firestore, par liste d'actions */
-export const MAX_ACTIONS = 60;
-export const constatStatusLabel = (s: ConstatStatus) => (s === 'solde' ? 'Soldé' : 'En cours');
+const MAX_PHOTOS = 8;
 
 /* ---------- contrôle des données reçues ou importées ---------- */
 const str = (v: unknown, n = 5000) => (typeof v === 'string' ? v.slice(0, n) : '');
@@ -43,34 +39,3 @@ export function sanitizeConstat(r: any): Constat | null {
 export const machineOf = (c: Pick<Constat, 'machineCode' | 'machineName'>) => (c.machineCode ? `${c.machineCode} – ${c.machineName}` : c.machineName);
 export const typesText = (c: Pick<Constat, 'types' | 'typeAutre'>) => c.types.map((t) => (t === OTHER_TYPE && c.typeAutre ? c.typeAutre : t)).join(', ');
 export const kg = (v: number | null) => (v === null ? '—' : `${v.toLocaleString('fr-FR', { maximumFractionDigits: 2 })}\u00a0kg`);
-/** « 12,5 » ou « 12.5 » → 12.5 ; null si vide, NaN si illisible */
-export function parseKg(s: string): number | null {
-  const t = s.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.').replace(/kg$/i, '');
-  if (!t) return null;
-  return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
-}
-export const decided = (c: Pick<Constat, 'decision'>) => c.decision.length > 0;
-export const isLate = (a: WasteAction, t = today()) => a.etat !== 'solde' && !!a.delai && a.delai < t;
-
-export type ActionKind = 'actions' | 'finales';
-export interface ActionRow { constat: Constat; kind: ActionKind; a: WasteAction; late: boolean; }
-/** Toutes les actions (plan d'action et actions finales) : en retard d'abord, puis par délai, les soldées à la fin */
-export function actionRows(list: Constat[], t = today()): ActionRow[] {
-  const rows = list.flatMap((constat) => (['actions', 'finales'] as const).flatMap((kind) => constat[kind].map((a) => ({ constat, kind, a, late: isLate(a, t) }))));
-  const rank = (r: ActionRow) => (r.a.etat === 'solde' ? 2 : r.a.delai ? 0 : 1);
-  return rows.sort((x, y) => rank(x) - rank(y) || (rank(x) === 2 ? y.a.soldeLe.localeCompare(x.a.soldeLe) : x.a.delai.localeCompare(y.a.delai)) || y.constat.date.localeCompare(x.constat.date));
-}
-export function constatProgress(c: Constat, t = today()) {
-  const all = [...c.actions, ...c.finales];
-  return { total: all.length, done: all.filter((a) => a.etat === 'solde').length, late: all.filter((a) => isLate(a, t)).length };
-}
-
-/* ---------- droits (les mêmes que dans firestore.rules) ---------- */
-const adm = (p: Profile | null) => !p || p.role === 'admin';
-/** Informations du constat : auteur ou administrateur ; un constat soldé n'est plus modifié que par l'administrateur */
-export const canEditConstat = (c: Constat, p: Profile | null) => adm(p) || (c.status !== 'solde' && !!c.createdBy && c.createdBy === p!.uid);
-/** Actions, résultats, photos : tout agent de la zone tant que le constat n'est pas soldé */
-export const canFollowConstat = (c: Constat, p: Profile | null) => adm(p) || c.status !== 'solde';
-/** Décision et validation (Responsable Production, Directeur Production) : saisies par l'administrateur */
-export const canDecide = (p: Profile | null) => adm(p);
-export const canDeleteConstat = (c: Constat, p: Profile | null) => adm(p) || (canEditConstat(c, p) && !decided(c));

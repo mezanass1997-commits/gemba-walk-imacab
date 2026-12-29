@@ -9,7 +9,7 @@ import { buildBackup, restoreBackup, validateBackup, TABLE_LABELS, type Validati
 import { fetchPhotos } from '../lib/sync';
 import { editTypes } from '../lib/ecartTypes';
 import { AccountsAdmin, MyAccount } from '../components/Accounts';
-import type { Constat, Deviation } from '../types';
+import type { Deviation } from '../types';
 import { downloadBlob } from '../lib/download';
 import { EXTRA_COLORS, SEVERITIES } from '../lib/defaults';
 import type { Category } from '../types';
@@ -18,8 +18,9 @@ import { androidApp, APK, APP_NAME } from '../lib/app';
 import AndroidUpdate from '../components/AndroidUpdate';
 import ImportBase from '../components/ImportBase';
 import ZonesAdmin from '../components/ZonesAdmin';
+import AnomaliesAdmin from '../components/AnomaliesAdmin';
 
-async function exportBackupFile(devs: Deviation[], constats: Constat[]) {
+async function exportBackupFile(devs: Deviation[], constats: { photoIds: string[]; zoneId: string | null }[]) {
   await fetchPhotos(devs, constats); // photos chargées depuis Firebase pour qu'elles soient dans le fichier
   const b = await buildBackup();
   const blob = new Blob([JSON.stringify(b)], { type: 'application/json' });
@@ -63,7 +64,7 @@ export default function Parametres() {
   }
   async function doExport() {
     setBusy('export');
-    try { await exportBackupFile(data.deviations, data.constats); toast('Sauvegarde exportée'); } catch (e) { toast((e as Error).message || 'Export impossible', 'error'); } finally { setBusy(''); }
+    try { await exportBackupFile(data.deviations, [...data.constats, ...data.reclamations.map((r) => ({ photoIds: [...r.photosAvant, ...r.photosApres], zoneId: r.zoneId }))]); toast('Sauvegarde exportée'); } catch (e) { toast((e as Error).message || 'Export impossible', 'error'); } finally { setBusy(''); }
   }
 
   return (
@@ -72,7 +73,7 @@ export default function Parametres() {
 
       <Section title="Mon compte"><MyAccount zones={data.zones} /></Section>
 
-      {admin && <Section title="Comptes des agents 5S" id="comptes"><AccountsAdmin zones={data.zones} machines={data.machines} /></Section>}
+      {admin && <Section title="Comptes" id="comptes"><AccountsAdmin zones={data.zones} machines={data.machines} /></Section>}
 
       {admin && <Section title="Zones et machines" id="zones"><ZonesAdmin zones={data.zones} machines={data.machines} /></Section>}
 
@@ -85,6 +86,8 @@ export default function Parametres() {
         <button className="btn-secondary w-full mb-3" onClick={() => setImportOpen(true)} data-testid="open-import"><Upload size={18} />Importer la base (Excel : zones et machines)</button>
         <Link to="/configuration" className="flex items-center gap-3 py-2 font-semibold"><Wand2 size={20} className="text-brand-600" /><span className="flex-1">Assistant de configuration rapide</span><ChevronRight size={18} className="text-slate-400" /></Link>
       </Section>
+
+      <Section title="Anomalies déchet" id="anomalies"><AnomaliesAdmin /></Section>
 
       <Section title="Catégories d'écarts">
         <ul className="space-y-1.5 mb-3">

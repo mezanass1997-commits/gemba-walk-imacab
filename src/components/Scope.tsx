@@ -30,7 +30,7 @@ export function useScope(): Scope {
   const apply = (d: AppData): AppData => {
     if (!zones) return d;
     const ok = (r: { zoneId: string | null }) => !!r.zoneId && zones.has(r.zoneId);
-    return { ...d, machines: d.machines.filter(ok), zones: d.zones.filter((z) => zones.has(z.id)), inspections: d.inspections.filter(ok), deviations: d.deviations.filter(ok), constats: d.constats.filter(ok) };
+    return { ...d, machines: d.machines.filter(ok), zones: d.zones.filter((z) => zones.has(z.id)), inspections: d.inspections.filter(ok), deviations: d.deviations.filter(ok), constats: d.constats.filter(ok), reclamations: d.reclamations.filter(ok) };
   };
   return { admin, profile, agents, value, set, apply };
 }
@@ -42,7 +42,7 @@ export function ScopePicker({ scope, zones, machines, onChange }: { scope: Scope
   if (!profile) return null;
   if (!admin) return (
     <div className="flex items-center gap-2 rounded-xl bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 px-3 py-2 mb-3 text-sm font-semibold" data-testid="dash-scope">
-      <MapPin size={16} className="shrink-0" /><span>Mes zones : {names(profile.zones) || '—'} · {machines} machine(s)</span>
+      <MapPin size={16} className="shrink-0" /><span>{profile.role === 'dechet' ? 'Toutes les zones' : `Mes zones : ${names(profile.zones) || '—'}`} · {machines} machine(s)</span>
     </div>
   );
   return (

@@ -230,4 +230,32 @@ describe('inspections, tours, photos', () => {
   });
 });
 
+describe('constat anomalie déchet (réclamations)', () => {
+  const recl = (uid: string, zone: string, extra: object = {}) => ({ id: 'r1', ref: 'R-1', sens: 'vers_dechet', statut: 'en_cours', date: '2026-12-29', delai: '2026-12-30', zoneId: zone, anomalie: 'Benne non vidée', description: '', photosAvant: [], photosApres: [], signe: false, createdBy: uid, deleted: false, ...meta(uid), ...extra });
+  const at = (db: ReturnType<typeof as>, z = 'zA', id = 'r1') => doc(db, `zones/${z}/reclamations/${id}`);
+  beforeEach(async () => { await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore(); await setDoc(doc(db, 'users/sd'), { name: 'SD', identifiant: 'sd', role: 'dechet', zones: [], actif: true }); await setDoc(at(db as never), { ...recl('a1', 'zA'), syncAt: Timestamp.now() }); await setDoc(at(db as never, 'zA', 'p1'), { ...recl('sd', 'zA', { sens: 'vers_prod' }), syncAt: Timestamp.now() });
+  }); });
+  it('l’administrateur crée un compte « service déchet », un agent non', async () => {
+    const u = { name: 'X', identifiant: 'x', role: 'dechet', zones: [], actif: true }; await assertSucceeds(setDoc(doc(as('admin'), 'users/x'), u)); await assertFails(setDoc(doc(as('a1'), 'users/y'), u)); await assertFails(setDoc(doc(as('admin'), 'users/z'), { ...u, role: 'chef' }));
+  });
+  it('le service déchet voit les constats de toutes les zones, et rien d’autre', async () => {
+    const db = as('sd'); await assertSucceeds(getDocs(collection(db, 'zones/zA/reclamations'))); await assertSucceeds(getDocs(collection(db, 'zones/zB/reclamations'))); await assertSucceeds(getDocs(collection(db, 'machines')));
+    for (const t of ['inspections', 'deviations', 'constats', 'photos']) await assertFails(getDocs(collection(db, `zones/zA/${t}`))); await assertFails(getDocs(collection(db, 'users'))); await assertSucceeds(getDoc(doc(db, 'zones/zA/photos/p1')));
+    await assertFails(setDoc(doc(db, 'zones/zA/deviations/x'), { ...dev('sd', 'zA'), id: 'x' })); await assertFails(setDoc(doc(db, 'machines/m9'), { name: 'M', ...meta('sd') }));
+  });
+  it('chacun crée sa partie, à son nom et dans ses zones', async () => {
+    await assertSucceeds(setDoc(at(as('a1'), 'zA', 'n1'), recl('a1', 'zA'))); await assertFails(setDoc(at(as('a1'), 'zA', 'n2'), recl('a1', 'zA', { sens: 'vers_prod' }))); await assertFails(setDoc(at(as('a1'), 'zB', 'n3'), recl('a1', 'zB'))); await assertFails(setDoc(at(as('a1'), 'zA', 'n4'), recl('a2', 'zA', meta('a1'))));
+    await assertSucceeds(setDoc(at(as('sd'), 'zB', 'n5'), recl('sd', 'zB', { sens: 'vers_prod' }))); await assertFails(setDoc(at(as('sd'), 'zB', 'n6'), recl('sd', 'zB'))); await assertFails(setDoc(at(as('a1'), 'zA', 'n7'), recl('a1', 'zA', { statut: 'traite' }))); await assertFails(setDoc(at(as('a1'), 'zA', 'n8'), recl('a1', 'zA', { statut: 'ouvert' }))); await assertFails(getDocs(collection(as('b1'), 'zones/zA/reclamations')));
+  });
+  it('l’autre service remplit le traitement seulement ; l’auteur modifie tant que ce n’est pas traité', async () => {
+    const up = (uid: string, d: object, id = 'r1') => setDoc(at(as(uid), 'zA', id), { ...d, ...meta(uid) }, { merge: true });
+    await assertFails(up('sd', { anomalie: 'Autre chose' })); await assertFails(up('sd', { deleted: true })); await assertFails(up('sd', { sens: 'vers_prod' })); await assertSucceeds(up('a1', { description: 'Pleine' }));
+    await assertSucceeds(up('sd', { statut: 'traite', actionRealisee: 'Vidée', traitePar: 'SD', traiteLe: '2026-12-29', photosApres: ['x'], signe: true })); await assertFails(up('a1', { description: 'Changée' })); await assertFails(up('a1', { deleted: true })); await assertSucceeds(up('a1', { statut: 'en_cours' })); await assertSucceeds(up('a1', { deleted: true }));
+    await assertSucceeds(up('a1', { statut: 'traite', traiteLe: '2026-12-29' }, 'p1')); await assertFails(up('a1', { anomalie: 'x' }, 'p1')); await assertSucceeds(up('admin', { anomalie: 'Corrigée' }, 'p1')); await assertFails(up('b1', { statut: 'en_cours' }, 'p1')); await assertFails(up('off', { statut: 'en_cours' }, 'p1'));
+  });
+  it('photos du service déchet : à son nom', async () => {
+    const ph = (uid: string) => ({ id: 'q', dataUrl: 'data:image/jpeg;base64,AAA', createdAt: '', zoneId: 'zA', createdBy: uid }); await assertSucceeds(setDoc(doc(as('sd'), 'zones/zA/photos/q'), ph('sd'))); await assertFails(setDoc(doc(as('sd'), 'zones/zA/photos/q2'), ph('a1'))); await assertSucceeds(deleteDoc(doc(as('sd'), 'zones/zA/photos/q'))); await assertFails(deleteDoc(doc(as('sd'), 'zones/zA/photos/p1')));
+  });
+});
 it('les règles tiennent sans données (sanity)', () => { expect(true).toBe(true); });

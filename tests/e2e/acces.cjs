@@ -61,13 +61,13 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   // --- L'agent : seulement sa zone et ses machines, partout
   const G = await login('gainage', 'a.gain', 'Machine77x'), g = G.p, foreign = /Extrudeuse 1|EXT-01|\bEXT\b|BOBINAGE/;
   const cards = () => g.getByTestId('machine-card').count();
-  for (const [r, wait] of [['/', 'home-jour'], ['/tour', 'machine-card'], ['/tour/indicateurs', 'kpi-total'], ['/tour/historique', 'section-tabs'], ['/tour/rapport', 'section-tabs'], ['/hebdo', 'machine-card'], ['/hebdo/indicateurs', 'kpi-total'], ['/hebdo/rapport', 'section-tabs'], ['/constats', 'constat-new'], ['/constats/indicateurs', 'section-tabs'], ['/constats/rapport', 'section-tabs'], ['/parametres', 'my-account']]) {
+  for (const [r, wait] of [['/', 'home-jour'], ['/tour', 'machine-card'], ['/tour/indicateurs', 'kpi-total'], ['/tour/historique', 'section-tabs'], ['/tour/rapport', 'section-tabs'], ['/hebdo', 'machine-card'], ['/hebdo/indicateurs', 'kpi-total'], ['/hebdo/rapport', 'section-tabs'], ['/constats', 'recl-new'], ['/constats/indicateurs', 'section-tabs'], ['/constats/rapport', 'section-tabs'], ['/parametres', 'my-account']]) {
     await g.goto(URL + '#' + r); await g.getByTestId(wait).first().waitFor(); await g.waitForTimeout(250);
     const t = await g.evaluate(() => document.querySelector('#root').textContent + [...document.querySelectorAll('option')].map((o) => ' ' + o.textContent).join('')); ok(`Agent ${r} : aucune autre zone`, !foreign.test(t), (t.match(foreign) || [''])[0]);
     if (r === '/tour' || r === '/hebdo') ok(`Agent ${r} : ses 2 machines`, (await cards()) === 2);
     if (r === '/parametres') ok('Agent : ni comptes, ni zones, ni import', !(await g.getByTestId('accounts').count()) && !(await g.getByTestId('zones-admin').count()) && !(await g.getByTestId('open-import').count()) && !(await g.getByTestId('zone-add-machine').count()));
   }
-  await g.goto(URL + '#/constats'); await g.getByTestId('constat-new').click(); await g.getByRole('dialog').locator('select').first().waitFor();
+  await g.goto(URL + '#/constats'); await g.getByTestId('recl-new').click(); await g.getByRole('dialog').locator('select').first().waitFor();
   const opts = await g.getByRole('dialog').locator('option').allTextContents(); ok('Agent : constat, liste de ses machines seulement', opts.some((o) => /Gaineuse 1/.test(o)) && !foreign.test(opts.join(' | '))); await g.goto(URL + '#/parametres');
   ok('Menu sans « Machines »', !(await g.locator('nav').getByText('Machines').count()) && !(await a.locator('nav').getByText('Machines').count()));
   await g.goto(URL + '#/machines'); ok('Agent : ancienne page Machines, retour au suivi', await until(async () => /#\/tour$/.test(g.url())));

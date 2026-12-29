@@ -6,6 +6,7 @@ import {
 import { db, markRemote, onLocalChange, SYNCED_TABLES, type LocalChange, type SyncedTable } from '../db';
 import type { Constat, Deviation, Profile } from '../types';
 import { sanitizeConstat } from './constats';
+import { sanitizeReclamation } from './reclamations';
 import { normalizeSeverity } from './defaults';
 
 /* =====================================================================
@@ -19,15 +20,18 @@ import { normalizeSeverity } from './defaults';
 
 export const NO_ZONE = '_none';
 const REF_TABLES = ['zones', 'machines', 'operators', 'categories', 'settings'] as const;
-const ZONE_TABLES = ['inspections', 'deviations', 'constats'] as const;
+const ZONE_TABLES = ['inspections', 'deviations', 'constats', 'reclamations'] as const;
+/** Le service déchet ne reçoit que les constats anomalie déchet, avec les zones, les machines et les réglages */
+const refTables = () => (profile?.role === 'dechet' ? (['zones', 'machines', 'settings'] as const) : REF_TABLES);
+const zoneTables = () => (profile?.role === 'dechet' ? (['reclamations'] as const) : ZONE_TABLES);
 const MARGIN_MS = 5 * 60 * 1000;
 const zk = (zoneId: string | null | undefined) => zoneId || NO_ZONE;
 
 /* ---------- état visible (indicateur de synchronisation) ---------- */
 export interface SyncState { running: boolean; loaded: boolean; pending: number; error: string | null;
-  /** Le serveur refuse les constats d'anomalie : règles Firestore pas encore republiées */
-  constatsDenied: boolean; }
-let sstate: SyncState = { running: false, loaded: false, pending: 0, error: null, constatsDenied: false };
+  /** Le serveur refuse les constats anomalie déchet : règles Firestore pas encore republiées */
+  reclDenied: boolean; }
+let sstate: SyncState = { running: false, loaded: false, pending: 0, error: null, reclDenied: false };
 const ssubs = new Set<() => void>();
 function setSync(p: Partial<SyncState>) { sstate = { ...sstate, ...p }; ssubs.forEach((f) => f()); }
 export function getSyncState() { return sstate; }
@@ -134,6 +138,7 @@ export function sanitize(table: SyncedTable, id: string, raw: DocumentData): any
       return { ...r, severity: normalizeSeverity(r.severity), status: r.status === 'resolu' ? 'resolu' : 'en_cours' };
     }
     case 'constats': return sanitizeConstat(r);
+    case 'reclamations': return sanitizeReclamation(r);
     case 'photos': return isStr(r.dataUrl) && r.dataUrl.startsWith('data:image/') ? r : null;
   }
   return null;
@@ -175,7 +180,7 @@ function listen(path: string, table: SyncedTable, key: string, after?: () => voi
       } catch (e) { console.error('sync', table, e); }
       if (!snap.metadata.fromCache) {
         refused = 0;
-        if (table === 'constats' && sstate.constatsDenied) setSync({ constatsDenied: false });
+        if (table === 'reclamations' && sstate.reclDenied) setSync({ reclDenied: false });
         let max = since;
         for (const ch of changes) {
           if (ch.doc.metadata.hasPendingWrites) continue;
@@ -194,7 +199,7 @@ function listen(path: string, table: SyncedTable, key: string, after?: () => voi
       if (err.code !== 'permission-denied') reportError('Synchronisation interrompue : ' + err.message);
       unsub = null;
       const denied = err.code === 'permission-denied';
-      if (denied && table === 'constats' && !sstate.constatsDenied) setSync({ constatsDenied: true });
+      if (denied && table === 'reclamations' && !sstate.reclDenied) setSync({ reclDenied: true });
       // de plus en plus espacé (4 s, 8 s… jusqu'à 2 min) pour ne pas solliciter le serveur sans fin
       if (!stopped) retry = setTimeout(start, denied ? Math.min(4000 * 2 ** refused++, 120000) : 10000);
     });
@@ -207,9 +212,9 @@ function checkLoaded() { const all = [...loadedKeys.values()].every(Boolean); if
 /* ---------- zones écoutées ---------- */
 async function zonesToWatch(): Promise<string[]> {
   if (!profile) return [];
-  if (profile.role !== 'admin') return [...profile.zones];
+  if (profile.role === 'agent') return [...profile.zones];
   const ids = (await db.zones.toCollection().primaryKeys()) as string[];
-  return [...ids, NO_ZONE];
+  return profile.role === 'admin' ? [...ids, NO_ZONE] : ids;
 }
 async function refreshZoneListeners() {
   const zs = await zonesToWatch();
@@ -221,16 +226,16 @@ async function refreshZoneListeners() {
   }
   for (const z of zs) {
     if (zoneSubs.has(z)) continue;
-    zoneSubs.set(z, ZONE_TABLES.map((t) => listen(`zones/${z}/${t}`, t, `z:${z}:${t}`)));
+    zoneSubs.set(z, zoneTables().map((t) => listen(`zones/${z}/${t}`, t, `z:${z}:${t}`)));
   }
-  if (profile && profile.role !== 'admin') await purgeOutside(new Set(zs));
+  if (profile?.role === 'agent') await purgeOutside(new Set(zs));
   checkLoaded();
 }
 /** Retire de l'appareil les saisies des zones qui ne sont plus celles de l'agent */
 async function purgeOutside(allowed: Set<string>) {
-  await db.transaction('rw', db.inspections, db.deviations, db.constats, db.photos, async (tx) => {
+  await db.transaction('rw', [db.inspections, db.deviations, db.constats, db.reclamations, db.photos], async (tx) => {
     markRemote(tx);
-    for (const t of [db.inspections, db.deviations, db.constats, db.photos] as const) {
+    for (const t of [db.inspections, db.deviations, db.constats, db.reclamations, db.photos] as const) {
       const keys = await (t as any).filter((r: { zoneId?: string | null }) => !allowed.has(zk(r.zoneId))).primaryKeys();
       if (keys.length) await (t as any).bulkDelete(keys);
     }
@@ -262,9 +267,9 @@ export async function startSync(firestore: Firestore, p: Profile) {
     try { localStorage.setItem(OWNER_KEY, p.uid); } catch { /* */ }
   }
   onLocalChange(push);
-  setSync({ running: true, loaded: false, error: null, constatsDenied: false });
-  for (const t of REF_TABLES) refSubs.push(listen(t, t, `r:${t}`, t === 'zones' && p.role === 'admin' ? () => { refreshZoneListeners(); } : undefined));
-  refSubs.push(listen(`users/${p.uid}/rounds`, 'rounds', 'u:rounds'));
+  setSync({ running: true, loaded: false, error: null, reclDenied: false });
+  for (const t of refTables()) refSubs.push(listen(t, t, `r:${t}`, t === 'zones' && p.role !== 'agent' ? () => { refreshZoneListeners(); } : undefined));
+  if (p.role !== 'dechet') refSubs.push(listen(`users/${p.uid}/rounds`, 'rounds', 'u:rounds'));
   await refreshZoneListeners();
 }
 
@@ -285,7 +290,7 @@ export async function stopSync(opts: { clear: boolean }) {
     try { localStorage.removeItem(OWNER_KEY); } catch { /* */ }
   }
   profile = null;
-  setSync({ running: false, loaded: false, pending: 0, error: null, constatsDenied: false });
+  setSync({ running: false, loaded: false, pending: 0, error: null, reclDenied: false });
 }
 
 /* ---------- photos à la demande ---------- */
@@ -319,7 +324,7 @@ export function usePhoto(id: string | null | undefined, zoneId: string | null | 
   return url;
 }
 /** Charge sur l'appareil toutes les photos des écarts et des constats (avant une sauvegarde complète) */
-export async function fetchPhotos(devs: Deviation[], constats: Constat[] = [], onProgress?: (done: number, total: number) => void) {
+export async function fetchPhotos(devs: Deviation[], constats: Pick<Constat, 'photoIds' | 'zoneId'>[] = [], onProgress?: (done: number, total: number) => void) {
   const list = [...devs.flatMap((d) => [d.photoId, d.afterPhotoId].filter(Boolean).map((p) => ({ id: p as string, zoneId: d.zoneId }))),
     ...constats.flatMap((c) => c.photoIds.map((id) => ({ id, zoneId: c.zoneId })))];
   let done = 0;

@@ -11,7 +11,7 @@ import { saveZone } from '../lib/repo';
 import { cx, norm } from '../lib/utils';
 
 const ErrorBox = ({ msg }: { msg: string }) => msg ? <div className="rounded-xl bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300 px-3 py-2.5 text-sm font-semibold whitespace-pre-line" role="alert">{msg}</div> : null;
-const roleLabel = (r: Role) => (r === 'admin' ? 'Administrateur' : 'Agent 5S');
+export const roleLabel = (r: Role) => (r === 'admin' ? 'Administrateur' : r === 'dechet' ? 'Service déchet' : 'Agent 5S');
 
 /** Mon compte : nom, zones, mot de passe, déconnexion */
 export function MyAccount({ zones }: { zones: Zone[] }) {
@@ -20,7 +20,7 @@ export function MyAccount({ zones }: { zones: Zone[] }) {
   const confirm = useConfirm();
   const [pwOpen, setPwOpen] = useState(false);
   if (!profile) return null;
-  const zoneNames = profile.role === 'admin' ? 'Toutes les zones' : profile.zones.map((z) => zones.find((x) => x.id === z)?.name ?? '?').join(', ') || 'Aucune zone';
+  const zoneNames = profile.role !== 'agent' ? 'Toutes les zones' : profile.zones.map((z) => zones.find((x) => x.id === z)?.name ?? '?').join(', ') || 'Aucune zone';
   async function doLogout() {
     if (sync.pending > 0 && !(await confirm({ title: 'Modifications pas encore envoyées', danger: true, confirmLabel: 'Se déconnecter quand même',
       message: <>{sync.pending} modification(s) attendent le réseau. Si vous vous déconnectez maintenant, elles partiront seulement à votre prochaine connexion sur cet appareil.</> }))) return;
@@ -87,14 +87,14 @@ export function AccountsAdmin({ zones, machines }: { zones: Zone[]; machines: Ma
             <li key={a.uid} className={cx('flex items-center gap-2 rounded-xl bg-slate-50 dark:bg-ink-800 px-3 py-2', !a.actif && 'opacity-50')} data-testid="account-row">
               {a.role === 'admin' ? <ShieldCheck size={18} className="text-brand-600 shrink-0" /> : <UserRound size={18} className="text-slate-500 shrink-0" />}
               <span className="flex-1 min-w-0"><span className="font-semibold">{a.name}</span> <span className="text-xs text-slate-500">({a.identifiant})</span>
-                <span className="block text-xs text-slate-500 truncate">{a.role === 'admin' ? 'Administrateur · toutes les zones' : (zoneNames(a.zones) || 'Aucune zone')}{!a.actif && ' · désactivé'}</span></span>
+                <span className="block text-xs text-slate-500 truncate">{a.role !== 'agent' ? `${roleLabel(a.role)} · toutes les zones${a.role === 'dechet' ? ', constats déchet seulement' : ''}` : (zoneNames(a.zones) || 'Aucune zone')}{!a.actif && ' · désactivé'}</span></span>
               {a.uid !== profile?.uid && <button className="btn-ghost !min-h-[40px] !px-2" onClick={() => setReset(a)} aria-label={`Nouveau mot de passe pour ${a.name}`}><KeyRound size={16} /></button>}
               {a.uid !== profile?.uid && <button className="btn-ghost !min-h-[40px] !px-2" onClick={() => setEdit(a)} aria-label={`Modifier ${a.name}`}><Pencil size={16} /></button>}
             </li>
           ))}
         </ul>
       )}
-      <button className="btn-primary w-full" onClick={() => setEdit('new')} data-testid="account-new"><Plus size={18} />Créer un compte agent</button>
+      <button className="btn-primary w-full" onClick={() => setEdit('new')} data-testid="account-new"><Plus size={18} />Créer un compte</button>
       <p className="text-xs text-slate-500 mt-2">Mot de passe oublié : touchez la clé <KeyRound size={12} className="inline" /> à côté de l’agent et donnez-lui un nouveau mot de passe. Il garde son compte et son historique.</p>
       {reset && <ResetModal key={reset.uid} account={reset} onClose={() => setReset(null)} />}
       {edit && <AccountModal key={edit === 'new' ? 'new' : edit.uid} account={edit === 'new' ? null : edit} zones={zones} machines={machines} onClose={() => setEdit(null)} />}
@@ -148,6 +148,7 @@ function AccountModal({ account, zones, machines, onClose }: { account: Profile 
   const [actif, setActif] = useState(account?.actif ?? true);
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const [newZone, setNewZone] = useState('');
+  const denied = useSyncState().reclDenied, [rules, setRules] = useState(false);
   const seen = machines.filter((m) => m.active && !!m.zoneId && zs.includes(m.zoneId));
   /** Zone écrite à la main : créée à l'enregistrement du compte (ou reprise si elle existe déjà) */
   async function allZones(): Promise<string[]> {
@@ -160,15 +161,16 @@ function AccountModal({ account, zones, machines, onClose }: { account: Profile 
     if (!name.trim()) { setErr('Saisissez le nom.'); return; }
     if (role === 'agent' && !zs.length && !newZone.trim()) { setErr('Choisissez au moins une zone pour l’agent.'); return; }
     if (zs.length + (newZone.trim() ? 1 : 0) > 30) { setErr('30 zones au maximum par agent.'); return; }
+    if (role === 'dechet' && account?.role !== 'dechet' && denied) { setRules(true); return; }   // refusé par les anciennes règles
     setBusy(true); setErr('');
     try {
       if (account) {
-        await updateAccount(account, { name: name.trim(), role, zones: role === 'admin' ? [] : await allZones(), actif });
+        await updateAccount(account, { name: name.trim(), role, zones: role !== 'agent' ? [] : await allZones(), actif });
         toast('Compte modifié');
       } else {
         const e = checkIdentifiant(id) ?? checkPassword(pw, id, name);
         if (e) { setErr(e); setBusy(false); return; }
-        await createAccount({ name, identifiant: id, password: pw, role, zones: role === 'admin' ? [] : await allZones() });
+        await createAccount({ name, identifiant: id, password: pw, role, zones: role !== 'agent' ? [] : await allZones() });
         toast('Compte créé');
       }
       onClose();
@@ -183,7 +185,9 @@ function AccountModal({ account, zones, machines, onClose }: { account: Profile 
           <Field label="Identifiant" hint="Lettres sans accent, chiffres, point (ex. k.nom)"><input className="input" value={id} onChange={(e) => setId(e.target.value)} autoCapitalize="none" autoCorrect="off" data-testid="account-id" /></Field>
           <Field label="Mot de passe" hint="8 caractères minimum, lettres et chiffres. Donnez-le à l’agent : il pourra le changer."><input className="input" value={pw} onChange={(e) => setPw(e.target.value)} autoCapitalize="none" autoCorrect="off" data-testid="account-pw" /></Field>
         </>}
-        <div><span className="label">Rôle</span><Segmented value={role} onChange={setRole} options={[{ id: 'agent', label: 'Agent 5S' }, { id: 'admin', label: 'Administrateur' }]} testid="account-role" /></div>
+        <div><span className="label">Rôle</span><Segmented value={role} onChange={setRole} options={(['agent', 'dechet', 'admin'] as const).map((id) => ({ id, label: roleLabel(id) }))} testid="account-role" />
+          {role === 'dechet' && <p className="text-xs text-slate-500 mt-2">Ce compte voit seulement « Constat anomalie déchet », dans toutes les zones : il traite les réclamations des agents 5S et saisit les siennes à la production.</p>}</div>
+        {rules && role === 'dechet' && <div className="rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-900 dark:text-amber-200 p-3 text-sm" role="alert" data-testid="account-rules"><b>D’abord, publier les nouvelles règles dans Firebase.</b> <RulesLinks /> Ensuite, revenez ici.</div>}
         {role === 'agent' && <div>
           <span className="label">Zones de l’agent</span>
           {zones.length > 0 && <div className="flex flex-wrap gap-2" data-testid="account-zones">

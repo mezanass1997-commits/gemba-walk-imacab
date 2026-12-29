@@ -59,7 +59,7 @@ export default function ZonesAdmin({ zones, machines }: { zones: Zone[]; machine
           </ul>
           {z ? <>
             <button className="btn-primary w-full" onClick={() => setForm({ machine: null, zoneId: id })} data-testid="zone-add-machine"><Plus size={18} />Ajouter une machine</button>
-            {!who && <p className="flex gap-1.5 text-xs text-slate-500 mt-2"><UserRound size={14} className="shrink-0" />Aucun agent ne voit cette zone. Donnez-la à un agent dans « Comptes des agents 5S ».</p>}
+            {!who && <p className="flex gap-1.5 text-xs text-slate-500 mt-2"><UserRound size={14} className="shrink-0" />Aucun agent ne voit cette zone. Donnez-la à un agent dans « Comptes ».</p>}
           </> : <p className="text-xs text-slate-500">Aucun agent ne voit ces machines : ouvrez-les pour choisir leur zone.</p>}
         </div>}
       </li>

@@ -1,5 +1,4 @@
-import type { Constat, Deviation, Inspection, Machine } from '../types';
-import { kgOf } from './constatStats';
+import type { Deviation, Inspection, Machine, Reclamation } from '../types';
 import { enteredOn, isoWeek, mondayOf, weekLabel, type TourKind } from './hebdo';
 import { monthLabel, MONTHS_FR } from './stats';
 import { addDays, frDate, frDateLong, parseISODate, pct, toISODate } from './utils';
@@ -67,9 +66,10 @@ export function tourFigures(devs: Deviation[], insps: Inspection[], machines: Ma
     realisation: pct(new Set(insps.filter((i) => i.status !== 'en_cours' && active.has(i.machineId) && within(i.date, r)).map((i) => i.machineId)).size, active.size)
   };
 }
-export interface ConstatFigures { constats: number; kg: number; }
-export function constatFigures(constats: Constat[], r: Range): ConstatFigures { const l = constats.filter((c) => within(c.date, r)); return { constats: l.length, kg: kgOf(l) }; }
+export interface ReclFigures { recues: number; traitees: number; }
+/** Constats anomalie déchet : reçus à leur date, traités à leur date de traitement */
+export const reclFigures = (list: Reclamation[], r: Range): ReclFigures => ({ recues: list.filter((c) => within(c.date, r)).length, traitees: list.filter((c) => c.statut === 'traite' && within(c.traiteLe || c.date, r)).length });
 export const tourSeries = (devs: Deviation[], insps: Inspection[], machines: Machine[], list: Bucket[]) => list.map((b) => ({ ...b, ...tourFigures(devs, insps, machines, b) }));
-export const constatSeries = (constats: Constat[], list: Bucket[]) => list.map((b) => ({ ...b, ...constatFigures(constats, b) }));
+export const reclSeries = (l: Reclamation[], list: Bucket[]) => list.map((b) => ({ ...b, ...reclFigures(l, b) }));
 /** Les 12 derniers mois (page Indicateurs des constats) */
 export const lastMonths = (today: string) => evolution({ period: 'mois', from: '', to: '' }, today).list;

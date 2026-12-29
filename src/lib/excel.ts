@@ -106,6 +106,23 @@ export function barsPNG(title: string, items: { label: string; value: number; te
   return c.toDataURL('image/png');
 }
 
+/** Barres empilées à deux séries (ex. traitées / à traiter) */
+export function stackedPNG(title: string, items: { label: string; a: number; b: number }[], names: [string, string], colors: [string, string]): string | null {
+  if (!canvasAvailable() || !items.length || items.every((i) => !(i.a + i.b))) return null;
+  const W = 720, rowH = 34, H = 96 + items.length * rowH, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#0f172a'; g.font = 'bold 22px sans-serif'; g.fillText(title, 20, 34);
+  names.forEach((n, i) => { const x = 20 + i * 130; g.fillStyle = colors[i]; g.fillRect(x, 50, 14, 14); g.fillStyle = '#334155'; g.font = '14px sans-serif'; g.fillText(n, x + 20, 62); });
+  const max = Math.max(...items.map((i) => i.a + i.b));
+  items.forEach((it, i) => {
+    const y = 82 + i * rowH, k = (W - 350) / max; let x = 280;
+    g.fillStyle = '#334155'; g.font = '15px sans-serif'; g.fillText(it.label.length > 32 ? it.label.slice(0, 31) + '…' : it.label, 20, y + 17);
+    [it.a, it.b].forEach((v, j) => { if (!v) return; g.fillStyle = colors[j]; g.fillRect(x, y + 3, Math.max(v * k - 2, 2), 20); x += v * k; });
+    g.fillStyle = '#0f172a'; g.font = 'bold 15px sans-serif'; g.fillText(String(it.a + it.b), x + 6, y + 18);
+  });
+  return c.toDataURL('image/png');
+}
+
 export interface ExportInput {
   deviations: Deviation[]; inspections: Inspection[]; machines: Machine[]; categories: Category[]; zones: Zone[];
 }

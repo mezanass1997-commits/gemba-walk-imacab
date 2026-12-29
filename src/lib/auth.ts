@@ -15,7 +15,7 @@ let installing = false;
 
 function toProfile(authUid: string, d: any): Profile {
   return {
-    uid: typeof d?.ident === 'string' && d.ident ? d.ident : authUid, authUid, name: String(d?.name ?? ''), identifiant: String(d?.identifiant ?? ''), role: d?.role === 'admin' ? 'admin' : 'agent',
+    uid: typeof d?.ident === 'string' && d.ident ? d.ident : authUid, authUid, name: String(d?.name ?? ''), identifiant: String(d?.identifiant ?? ''), role: d?.role === 'admin' || d?.role === 'dechet' ? d.role : 'agent',
     zones: Array.isArray(d?.zones) ? d.zones.filter((z: unknown) => typeof z === 'string') : [], actif: d?.actif !== false, createdAt: d?.createdAt
   };
 }

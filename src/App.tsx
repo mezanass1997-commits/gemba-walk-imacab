@@ -9,10 +9,11 @@ import Home from './pages/Home';
 import Dashboard from './pages/Dashboard';
 import Tour from './pages/Tour';
 import Historique from './pages/Historique';
-import Constats from './pages/Constats';
-import ConstatDetail from './pages/ConstatDetail';
-import ConstatIndicateurs from './pages/ConstatIndicateurs';
-import ConstatRapport from './pages/ConstatRapport';
+import Reclamations from './pages/Reclamations';
+import ReclamationDetail from './pages/ReclamationDetail';
+import ReclamationIndicateurs from './pages/ReclamationIndicateurs';
+import ReclamationRapport from './pages/ReclamationRapport';
+import AncienConstat from './pages/AncienConstat';
 import MachineDetail from './pages/MachineDetail';
 import ExportPage from './pages/Export';
 import Parametres from './pages/Parametres';
@@ -71,7 +72,7 @@ export default function App() {
   if (s.status === 'firstInstall') return <FirstInstallScreen />;
   if (s.status === 'signedOut') return <LoginScreen />;
   if (s.status === 'blocked' || !s.profile) return <BlockedScreen />;
-  const admin = s.profile.role === 'admin';
+  const admin = s.profile.role === 'admin', dechet = s.profile.role === 'dechet';
   return (
     <UIProvider>
       <SyncErrors />
@@ -80,8 +81,9 @@ export default function App() {
         <Routes>
           <Route path="/configuration" element={admin ? <Setup /> : <Navigate to="/" replace />} />
           <Route element={<Layout />}>
-            <Route index element={<Home />} />
-            {/* « key » : passer d'un espace à l'autre repart de zéro (date, semaine, filtres) */}
+            <Route index element={dechet ? <Navigate to="/constats" replace /> : <Home />} />
+            {/* le service déchet n'a que les constats : ses autres adresses y reviennent */}
+            {!dechet && <>{/* « key » : passer d'un espace à l'autre repart de zéro (date, semaine, filtres) */}
             <Route path="tour" element={<SectionLayout key="jour" id="jour" />}>
               <Route index element={<Tour />} />
               <Route path="indicateurs" element={<Dashboard />} />
@@ -94,19 +96,20 @@ export default function App() {
               <Route path="historique" element={<Historique kind="hebdo" />} />
               <Route path="rapport" element={<ExportPage kind="hebdo" />} />
             </Route>
+            <Route path="machines/:id" element={<MachineDetail />} />
+            <Route path="constats/ancien/:id" element={<AncienConstat />} /></>}
             <Route path="constats" element={<SectionLayout key="constats" id="constats" />}>
-              <Route index element={<Constats key="saisie" />} />
-              <Route path="indicateurs" element={<ConstatIndicateurs />} />
-              <Route path="historique" element={<Constats key="historique" historique />} />
-              <Route path="rapport" element={<ConstatRapport />} />
+              <Route index element={<Reclamations key="saisie" />} />
+              <Route path="indicateurs" element={<ReclamationIndicateurs />} />
+              <Route path="historique" element={<Reclamations key="historique" historique />} />
+              <Route path="rapport" element={<ReclamationRapport />} />
             </Route>
-            <Route path="constats/:id" element={<ConstatDetail />} />
+            <Route path="constats/:id" element={<ReclamationDetail />} />
             {/* anciennes adresses */}
             <Route path="historique" element={<Moved to="/tour/historique" />} />
             <Route path="export" element={<Moved to="/tour/rapport" />} />
             {/* ancienne page Machines : tout est dans Paramètres */}
             <Route path="machines" element={<Navigate to={admin ? '/parametres' : '/tour'} replace />} />
-            <Route path="machines/:id" element={<MachineDetail />} />
             <Route path="parametres" element={<Parametres />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

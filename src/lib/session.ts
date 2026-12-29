@@ -19,9 +19,9 @@ export function currentActor(): { uid: string; name: string } | null {
   return state.profile ? { uid: state.profile.uid, name: state.profile.name } : null;
 }
 export const isAdminProfile = (p: Profile | null | undefined) => p?.role === 'admin';
-/** Zones visibles : null = toutes (administrateur, ou application sans compte dans les tests) */
+/** Zones visibles : null = toutes (administrateur, service déchet, ou application sans compte dans les tests) */
 export function allowedZones(p: Profile | null = state.profile): Set<string> | null {
-  if (!p || p.role === 'admin') return null;
+  if (!p || p.role !== 'agent') return null;
   return new Set(p.zones);
 }
 /** L'utilisateur peut-il modifier / supprimer cette saisie ? (auteur ou administrateur) */

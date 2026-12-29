@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { constatFigures, constatSeries, evolution, lastMonths, periodView, tourFigures, tourSeries, type HomeFilter, type HomePeriod } from '../../src/lib/overview';
-import type { Constat, Deviation, Inspection, Machine } from '../../src/types';
+import { evolution, lastMonths, periodView, reclFigures, reclSeries, tourFigures, tourSeries, type HomeFilter, type HomePeriod } from '../../src/lib/overview';
+import type { Deviation, Inspection, Machine, Reclamation } from '../../src/types';
 
 const T = '2026-12-29';   // mardi, semaine 53
 const F = (period: HomePeriod, from = '', to = ''): HomeFilter => ({ period, from, to });
@@ -47,6 +47,6 @@ describe('chiffres du tableau de bord', () => {
   it('la dernière barre de l’évolution égale le chiffre affiché ; la somme personnalisée aussi', () => {
     for (const p of ['jour', 'semaine', 'mois'] as const) { const s = tourSeries(devs, insps, machines, evolution(F(p), T).list), f = tourFigures(devs, insps, machines, periodView(F(p), T).range); expect(s[s.length - 1]).toMatchObject(f); }
     const f = F('perso', '2026-09-01', T), s = tourSeries(devs, insps, machines, evolution(f, T).list); expect(s.reduce((a, x) => a + x.releves, 0)).toBe(tourFigures(devs, insps, machines, periodView(f, T).range).releves);
-    const c = [{ date: '2026-12-15', quantite: 42.5 }, { date: T, quantite: null }] as Constat[]; expect(constatFigures(c, periodView(F('mois'), T).range)).toEqual({ constats: 2, kg: 42.5 }); expect(constatSeries(c, evolution(F('semaine'), T).list).map((x) => x.kg).filter(Boolean)).toEqual([42.5]);
+const c = [{ date: '2026-12-15', statut: 'en_cours' }, { date: '2026-11-02', statut: 'traite', traiteLe: T }] as Reclamation[]; expect(reclFigures(c, periodView(F('mois'), T).range)).toEqual({ recues: 1, traitees: 1 }); expect(reclSeries(c, evolution(F('semaine'), T).list).map((x) => x.recues).reduce((a, b) => a + b)).toBe(2);
   });
 });
