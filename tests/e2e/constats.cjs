@@ -12,6 +12,13 @@ const until = async (fn, ms = 12000) => { const t = Date.now(); while (Date.now(
 const ignorable = (t) => /Could not reach Cloud Firestore|ERR_INTERNET_DISCONNECTED|net::ERR_|WebChannelConnection|Failed to load resource|@firebase\/firestore/.test(t);
 const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${cond ? '✔' : '✘'} ${name}${extra ? ' — ' + extra : ''}`); };
 
+/** Machine : ouverte dans Paramètres > Zones et machines */
+const editMachine = async (p, name) => {
+  if (!/#\/parametres$/.test(p.url())) await p.goto(URL + '#/parametres'); await p.getByTestId('zone-row').first().waitFor();
+  const b = p.getByRole('button', { name: `Modifier ${name}`, exact: true });
+  for (const r of await p.getByTestId('zone-row').all()) { if (await b.count()) break; const t = r.getByRole('button').first(); if ((await t.getAttribute('aria-expanded')) === 'false') await t.click(); await p.waitForTimeout(80); }
+  await b.click();
+};
 (async () => {
   const browser = await chromium.launch();
   const errors = [];
@@ -29,8 +36,7 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   await a.getByTestId('setup-next').click(); await a.getByText('Coller une liste de machines').click();
   await a.locator('textarea').fill('EXT-01 ; Extrudeuse 1 ; Extrudeuse\nTOR-01 ; Torsadeuse 1 ; Torsadeuse'); await a.getByRole('button', { name: 'Importer la liste' }).click();
   await a.getByTestId('setup-finish').click(); await a.waitForURL(/#\/tour/);
-  await a.goto(URL + '#/machines');
-  for (const [m, z] of [['Extrudeuse 1', 'Extrusion'], ['Torsadeuse 1', 'Câblage']]) { await a.locator('.card', { hasText: m }).getByRole('button', { name: 'Modifier' }).click(); await a.getByTestId('machine-zone').selectOption({ label: z }); await a.getByTestId('machine-save').click(); await a.getByTestId('machine-save').waitFor({ state: 'detached' }); }
+  for (const [m, z] of [['Extrudeuse 1', 'Extrusion'], ['Torsadeuse 1', 'Câblage']]) { await editMachine(a, m); await a.getByTestId('machine-zone').selectOption({ label: z }); await a.getByTestId('machine-save').click(); await a.getByTestId('machine-save').waitFor({ state: 'detached' }); }
 
   if (OLD) {
     await a.goto(URL + '#/constats');
@@ -53,7 +59,7 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   const u = U.p, d = D.p, t = T.p;
 
   // --- Menu et saisie par l'agent
-  ok('Menu du bas : « Constat » compris, sans débordement', (await u.locator('nav.fixed a').count()) === 5 && await vis(u.locator('nav.fixed').getByText('Constat', { exact: true })) && await noOverflow(u));
+  ok('Menu du bas : « Constat » compris, sans débordement', (await u.locator('nav.fixed a').count()) === 4 && await vis(u.locator('nav.fixed').getByText('Constat', { exact: true })) && await noOverflow(u));
   ok('Page « Constat anomalie » avec ses quatre onglets', await vis(u.getByRole('heading', { name: 'Constat anomalie' })) && (await u.getByTestId('section-tabs').getByRole('link').allTextContents()).join('|') === 'Saisie|Indicateurs|Historique|Rapport' && !(await u.getByTestId('constat-rules-notice').count()));
   await U.shot('c1-vide');
   await u.setViewportSize({ width: 360, height: 740 });

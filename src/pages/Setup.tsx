@@ -7,11 +7,19 @@ import { setSetting } from '../db';
 import { useData } from '../hooks';
 import { MACHINE_TYPES } from '../lib/defaults';
 import { saveMachine, saveZone } from '../lib/repo';
-import { parseMachineLines } from '../components/QuickAddMachines';
 import { useToast } from '../components/ui';
 import { cx } from '../lib/utils';
 
 type MRow = { code: string; name: string; type: string; zone: string };
+
+/** « ID ; Nom ; Type » (ID et type facultatifs) — une machine par ligne */
+function parseMachineLines(text: string, defaultType: string) {
+  return text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
+    const parts = l.split(/[;\t]/).map((p) => p.trim());
+    if (parts.length < 2) return { code: '', name: parts[0], type: defaultType };
+    return { code: parts[0], name: parts[1] || parts[0], type: parts[2] ? MACHINE_TYPES.find((t) => t.toLowerCase() === parts[2].toLowerCase()) ?? parts[2] : defaultType };
+  });
+}
 
 export default function Setup() {
   const nav = useNavigate();
@@ -53,7 +61,7 @@ export default function Setup() {
       <div className="bg-ink-900 text-white px-4 pt-6 pb-16">
         <div className="max-w-2xl mx-auto">
           <div className="flex items-center gap-3"><span className="bg-white rounded-xl px-2.5 py-1.5"><img src={LOGO} alt="IMACAB" className="h-12 w-auto" /></span><div><div className="font-extrabold text-lg leading-tight">SERVICE 5S &amp; MÉTHODES</div><div className="text-xs uppercase tracking-widest text-slate-400">Configuration initiale</div></div></div>
-          <p className="mt-4 text-slate-300 text-sm">Renseignez votre zone de production en 2 étapes. Tout reste modifiable plus tard dans Machines et Paramètres.</p>
+          <p className="mt-4 text-slate-300 text-sm">Renseignez votre zone de production en 2 étapes. Tout reste modifiable plus tard dans Paramètres.</p>
           <div className="flex gap-2 mt-4">{steps.map((s, i) => <div key={s} className="flex-1"><div className={cx('h-1.5 rounded-full', i <= step ? 'bg-brand-500' : 'bg-ink-700')} /><div className={cx('text-xs mt-1 font-semibold', i === step ? 'text-white' : 'text-slate-500')}>{i + 1}. {s}</div></div>)}</div>
         </div>
       </div>

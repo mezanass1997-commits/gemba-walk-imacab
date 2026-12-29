@@ -61,15 +61,16 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   // --- L'agent : seulement sa zone et ses machines, partout
   const G = await login('gainage', 'a.gain', 'Machine77x'), g = G.p, foreign = /Extrudeuse 1|EXT-01|\bEXT\b|BOBINAGE/;
   const cards = () => g.getByTestId('machine-card').count();
-  for (const [r, wait] of [['/', 'home-jour'], ['/tour', 'machine-card'], ['/tour/indicateurs', 'kpi-total'], ['/tour/historique', 'section-tabs'], ['/tour/rapport', 'section-tabs'], ['/hebdo', 'machine-card'], ['/hebdo/indicateurs', 'kpi-total'], ['/hebdo/rapport', 'section-tabs'], ['/constats', 'constat-new'], ['/constats/indicateurs', 'section-tabs'], ['/constats/rapport', 'section-tabs'], ['/machines', 'machine-list'], ['/parametres', 'my-account']]) {
+  for (const [r, wait] of [['/', 'home-jour'], ['/tour', 'machine-card'], ['/tour/indicateurs', 'kpi-total'], ['/tour/historique', 'section-tabs'], ['/tour/rapport', 'section-tabs'], ['/hebdo', 'machine-card'], ['/hebdo/indicateurs', 'kpi-total'], ['/hebdo/rapport', 'section-tabs'], ['/constats', 'constat-new'], ['/constats/indicateurs', 'section-tabs'], ['/constats/rapport', 'section-tabs'], ['/parametres', 'my-account']]) {
     await g.goto(URL + '#' + r); await g.getByTestId(wait).first().waitFor(); await g.waitForTimeout(250);
     const t = await g.evaluate(() => document.querySelector('#root').textContent + [...document.querySelectorAll('option')].map((o) => ' ' + o.textContent).join('')); ok(`Agent ${r} : aucune autre zone`, !foreign.test(t), (t.match(foreign) || [''])[0]);
     if (r === '/tour' || r === '/hebdo') ok(`Agent ${r} : ses 2 machines`, (await cards()) === 2);
-    if (r === '/machines') { ok('Agent : ni ajout ni modification de machine', !(await g.getByTestId('add-machine').count()) && !(await g.getByRole('button', { name: 'Modifier' }).count()) && !(await g.getByRole('button', { name: 'Ajout rapide' }).count())); await G.shot('a3-agent-machines'); }
-    if (r === '/parametres') ok('Agent : ni comptes, ni zones, ni import', !(await g.getByTestId('accounts').count()) && !(await g.getByTestId('zones-admin').count()) && !(await g.getByTestId('open-import').count()));
+    if (r === '/parametres') ok('Agent : ni comptes, ni zones, ni import', !(await g.getByTestId('accounts').count()) && !(await g.getByTestId('zones-admin').count()) && !(await g.getByTestId('open-import').count()) && !(await g.getByTestId('zone-add-machine').count()));
   }
   await g.goto(URL + '#/constats'); await g.getByTestId('constat-new').click(); await g.getByRole('dialog').locator('select').first().waitFor();
   const opts = await g.getByRole('dialog').locator('option').allTextContents(); ok('Agent : constat, liste de ses machines seulement', opts.some((o) => /Gaineuse 1/.test(o)) && !foreign.test(opts.join(' | '))); await g.goto(URL + '#/parametres');
+  ok('Menu sans « Machines »', !(await g.locator('nav').getByText('Machines').count()) && !(await a.locator('nav').getByText('Machines').count()));
+  await g.goto(URL + '#/machines'); ok('Agent : ancienne page Machines, retour au suivi', await until(async () => /#\/tour$/.test(g.url())));
   await g.goto(URL + '#/configuration'); ok('Agent : assistant de configuration fermé', await until(async () => !/configuration/.test(g.url())));
   const ext = await a.evaluate(() => new Promise((res) => { const q = indexedDB.open('gemba-walk-online'); q.onsuccess = () => { const r = q.result.transaction('machines').objectStore('machines').getAll(); r.onsuccess = () => res(r.result.find((m) => m.name === 'Extrudeuse 1').id); }; }));
   await g.goto(URL + '#/machines/' + ext); ok('Agent : adresse d’une machine d’une autre zone refusée', await vis(g.getByText('Machine introuvable')));
@@ -79,6 +80,7 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   // --- Changements de l'administrateur : reçus sans recharger
   await g.goto(URL + '#/tour'); await g.getByTestId('machine-card').first().waitFor();
   await zone('GAINAGE').getByTestId('zone-add-machine').click(); await a.getByTestId('machine-name').fill('Gaineuse 3'); await a.getByTestId('machine-save').click(); ok('Nouvelle machine : l’agent connecté la voit aussitôt', await until(async () => (await cards()) === 3, 15000));
+  await a.getByRole('button', { name: 'Supprimer Gaineuse 3', exact: true }).click(); await a.getByTestId('confirm-ok').click(); ok('Machine supprimée dans la zone, et chez l’agent', await until(async () => (await zone('GAINAGE').getByTestId('zone-machine').count()) === 2 && (await cards()) === 2, 15000));
   await a.getByRole('button', { name: 'Modifier Agent Gainage' }).click(); await a.getByTestId('account-zones').getByRole('button', { name: 'EXT', exact: true }).click(); await a.getByTestId('account-zones').getByRole('button', { name: 'GAINAGE', exact: true }).click(); await a.getByTestId('account-save').click();
   ok('Zone changée : l’agent ne voit plus que la nouvelle', await until(async () => (await cards()) === 1 && /Extrudeuse 1/.test(await g.getByTestId('machine-card').first().textContent()), 15000));
 

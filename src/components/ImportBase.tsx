@@ -77,7 +77,7 @@ export default function ImportBase({ open, onClose, onDone }: { open: boolean; o
           </div>
           {s.existingMachines > 0 && <p className="text-slate-500">Déjà présentes : {s.existingMachines} machine(s).</p>}
           {nothing && <p className="font-semibold text-emerald-700">Tout le contenu de ce fichier est déjà dans l'application.</p>}
-          <p className="text-xs text-slate-500">Le type de chaque machine est déduit de son nom (ex. ARMEUSE → Armure, TROESTER → Extrudeuse) ; il reste modifiable dans « Machines ».</p>
+          <p className="text-xs text-slate-500">Le type de chaque machine est déduit de son nom (ex. ARMEUSE → Armure, TROESTER → Extrudeuse) ; il reste modifiable dans « Zones et machines ».</p>
         </div>
       )}
     </Modal>

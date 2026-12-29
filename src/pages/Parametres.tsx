@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Plus, Pencil, Trash2, Download, Upload, Factory, ChevronRight, Wand2, Smartphone, Loader2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, Download, Upload, ChevronRight, Wand2, Smartphone, Loader2 } from 'lucide-react';
 import { db, setSetting } from '../db';
 import { useData, useIsAdmin, useTheme } from '../hooks';
 import { PageHeader, Modal, Segmented, Field, useConfirm, useToast } from '../components/ui';
@@ -83,11 +83,7 @@ export default function Parametres() {
       {admin && <>
       <Section title="Référentiels">
         <button className="btn-secondary w-full mb-3" onClick={() => setImportOpen(true)} data-testid="open-import"><Upload size={18} />Importer la base (Excel : zones et machines)</button>
-        <div className="divide-y divide-slate-100 dark:divide-ink-800 -my-2">
-          {[{ to: '/machines', icon: Factory, label: 'Machines', n: data.machines.length }, { to: '/configuration', icon: Wand2, label: 'Assistant de configuration rapide', n: null }].map((l) => (
-            <Link key={l.to} to={l.to} className="flex items-center gap-3 py-3 font-semibold"><l.icon size={20} className="text-brand-600" /><span className="flex-1">{l.label}</span>{l.n !== null && <span className="text-slate-500 tabular-nums">{l.n}</span>}<ChevronRight size={18} className="text-slate-400" /></Link>
-          ))}
-        </div>
+        <Link to="/configuration" className="flex items-center gap-3 py-2 font-semibold"><Wand2 size={20} className="text-brand-600" /><span className="flex-1">Assistant de configuration rapide</span><ChevronRight size={18} className="text-slate-400" /></Link>
       </Section>
 
       <Section title="Catégories d'écarts">

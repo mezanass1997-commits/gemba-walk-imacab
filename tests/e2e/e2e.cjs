@@ -19,6 +19,13 @@ const pickType = async (p, label) => {
   const o = p.getByTestId('dev-type-option').filter({ hasText: new RegExp('^' + label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') });
   if (await o.count()) await o.first().click(); else await p.getByTestId('dev-type-add').click();
 };
+/** Machine : ouverte dans Paramètres > Zones et machines */
+const editMachine = async (p, name) => {
+  if (!/#\/parametres$/.test(p.url())) await p.goto(URL + '#/parametres'); await p.getByTestId('zone-row').first().waitFor();
+  const b = p.getByRole('button', { name: `Modifier ${name}`, exact: true });
+  for (const r of await p.getByTestId('zone-row').all()) { if (await b.count()) break; const t = r.getByRole('button').first(); if ((await t.getAttribute('aria-expanded')) === 'false') await t.click(); await p.waitForTimeout(80); }
+  await b.click();
+};
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ ...devices['Pixel 7'], acceptDownloads: true, locale: 'fr-FR', timezoneId: 'Europe/Paris' });
@@ -62,18 +69,17 @@ const pickType = async (p, label) => {
   ok('Configuration enregistrée (4 machines)', (await page.getByTestId('machine-card').count()) === 4);
 
   // --- Machines : ajout + modification
-  await page.goto(URL + '#/machines');
-  await page.getByTestId('add-machine').click();
+  await page.goto(URL + '#/machines'); await page.waitForURL(/#\/parametres$/); ok('Ancienne page Machines : renvoie à Paramètres', await vis(page.getByTestId('zones-admin')));
+  await page.getByTestId('zone-row').filter({ hasText: 'Câblage' }).getByRole('button').first().click(); await page.getByTestId('zone-add-machine').click();
   await page.getByTestId('machine-code').fill('ARM-01');
   await page.getByTestId('machine-name').fill('Armure 1');
-  await page.getByTestId('machine-zone').selectOption({ label: 'Câblage' });
   await page.getByTestId('machine-type').selectOption('Armure');
   await page.getByTestId('machine-save').click();
-  ok('Ajout machine', await vis(page.getByText('Armure 1')));
-  await page.locator('.card', { hasText: 'Armure 1' }).getByRole('button', { name: 'Modifier' }).click();
+  ok('Ajout machine', await vis(page.getByTestId('zone-machine').filter({ hasText: 'Armure 1' })));
+  await editMachine(page, 'Armure 1');
   await page.getByTestId('machine-name').fill('Armure 1 bis');
   await page.getByTestId('machine-save').click();
-  ok('Modification machine', await vis(page.getByText('Armure 1 bis')));
+  ok('Modification machine', await vis(page.getByTestId('zone-machine').filter({ hasText: 'Armure 1 bis' })));
   await shot('03-machines');
 
   // --- Suivi journalier
@@ -223,7 +229,7 @@ const pickType = async (p, label) => {
     await P.getByRole('button', { name: 'Personnalisé' }).click(); await page.getByTestId('home-from').fill('2020-01-01'); await page.getByTestId('home-to').fill('2020-01-31');
     ok('Accueil : dates personnalisées sans données', (await v('home-jour-releves')) === '0' && (await v('home-title')) === 'Du 01/01/2020 au 31/01/2020' && await vis(page.getByTestId('home-jour').getByText('Aucun écart sur cette période')));
     await page.getByTestId('home-to').fill(await page.evaluate(() => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); })); ok('Accueil : dates personnalisées avec données', (await v('home-jour-releves')) === '3' && await vis(page.getByTestId('home-jour').getByText('Évolution par année')));
-    await page.goto(URL + '#/machines'); await page.goto(URL + '#/'); ok('Accueil : période gardée', (await page.getByTestId('home-from').inputValue()) === '2020-01-01'); await P.getByRole('button', { name: 'Cette semaine' }).click(); }
+    await page.goto(URL + '#/parametres'); await page.goto(URL + '#/'); ok('Accueil : période gardée', (await page.getByTestId('home-from').inputValue()) === '2020-01-01'); await P.getByRole('button', { name: 'Cette semaine' }).click(); }
   ok('Accueil : pas de défilement de côté', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: path.join(OUT, '09f-accueil.png'), fullPage: true });
   await page.goto(URL + '#/historique'); await page.getByTestId('hist-search').waitFor(); ok('Anciennes adresses redirigées', /#\/tour\/historique$/.test(page.url()));
@@ -259,8 +265,8 @@ const pickType = async (p, label) => {
 
   // --- Détail machine
   await page.goto(URL + '#/operateurs'); await page.getByTestId('home-jour').waitFor(); ok('Ancienne page Opérateurs : retour à l’accueil', /#\/$/.test(page.url()));
-  await page.goto(URL + '#/machines');
-  await page.getByText('Gaineuse 1').first().click();
+  await page.goto(URL + '#/tour/indicateurs');
+  await page.getByTestId('mi-row').filter({ hasText: 'Gaineuse 1' }).first().click();
   ok('Détail machine : historique sans opérateur', await vis(page.getByText('Historique des inspections')) && !/op[ée]rateur/i.test(await page.locator('main').textContent()));
   await shot('12-machine-detail');
 
@@ -378,8 +384,8 @@ const pickType = async (p, label) => {
   ok('Import Excel : machines dans le suivi', (await page.getByTestId('machine-card').count()) === 7);
   { const noms = await page.evaluate(async () => { const o = indexedDB.open('gemba-walk-online'); await new Promise((res) => (o.onsuccess = res)); return new Promise((res) => { const q = o.result.transaction('operators').objectStore('operators').count(); q.onsuccess = () => res(q.result); }); });
     ok('Import Excel : aucun nom enregistré', noms === 0, `operateurs=${noms}`); }
-  await page.goto(URL + '#/machines'); await page.getByTestId('machine-list').waitFor();
-  ok('Machines : pas de défilement de côté sur téléphone', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await page.goto(URL + '#/parametres'); await page.getByTestId('zone-row').first().getByRole('button').first().click(); await page.getByTestId('zone-machine').first().waitFor();
+  ok('Zones et machines : pas de défilement de côté sur téléphone', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await page.screenshot({ path: path.join(OUT, '12c-machines-mobile.png') });
   await page.goto(URL + '#/tour/indicateurs');
   await page.getByTestId('kpi-total').waitFor();

@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { LayoutDashboard, ClipboardCheck, Factory, Settings, WifiOff, CloudUpload, FileWarning, CalendarRange, CloudAlert, Cloud, Loader2 } from 'lucide-react';
+import { LayoutDashboard, ClipboardCheck, Settings, WifiOff, CloudUpload, FileWarning, CalendarRange, CloudAlert, Cloud, Loader2 } from 'lucide-react';
 import { useOnline } from '../hooks';
 import { useSyncState } from '../lib/sync';
 import { LOGO } from '../lib/app';
@@ -12,11 +12,10 @@ export const NAV = [
   { to: '/tour', label: 'Suivi journalier', short: 'Suivi', icon: ClipboardCheck },
   { to: '/hebdo', label: 'GEMBA WALK', short: 'Gemba Walk', icon: CalendarRange },
   { to: '/constats', label: 'Constat anomalie', short: 'Constat', icon: FileWarning },
-  { to: '/machines', label: 'Machines', short: 'Machines', icon: Factory },
   { to: '/parametres', label: 'Paramètres', short: 'Paramètres', icon: Settings }
 ];
-/** Téléphone : cinq pages dans la barre du bas ; Paramètres est dans l'en-tête */
-const BAR = NAV.slice(0, 5);
+/** Téléphone : quatre pages dans la barre du bas ; Paramètres (comptes, zones et machines) est dans l'en-tête */
+const BAR = NAV.slice(0, 4);
 
 function Logo() {
   return (
@@ -82,7 +81,7 @@ export default function Layout() {
 
       {/* Barre de navigation mobile */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-ink-900/95 backdrop-blur border-t border-slate-200 dark:border-ink-800 safe-bottom">
-        <div className="grid grid-cols-5">
+        <div className="grid grid-cols-4">
           {BAR.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => cx(cell, tint(isActive))}>
               {({ isActive }) => (<>

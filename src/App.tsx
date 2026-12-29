@@ -13,7 +13,6 @@ import Constats from './pages/Constats';
 import ConstatDetail from './pages/ConstatDetail';
 import ConstatIndicateurs from './pages/ConstatIndicateurs';
 import ConstatRapport from './pages/ConstatRapport';
-import Machines from './pages/Machines';
 import MachineDetail from './pages/MachineDetail';
 import ExportPage from './pages/Export';
 import Parametres from './pages/Parametres';
@@ -105,7 +104,8 @@ export default function App() {
             {/* anciennes adresses */}
             <Route path="historique" element={<Moved to="/tour/historique" />} />
             <Route path="export" element={<Moved to="/tour/rapport" />} />
-            <Route path="machines" element={<Machines />} />
+            {/* ancienne page Machines : tout est dans Paramètres */}
+            <Route path="machines" element={<Navigate to={admin ? '/parametres' : '/tour'} replace />} />
             <Route path="machines/:id" element={<MachineDetail />} />
             <Route path="parametres" element={<Parametres />} />
             <Route path="*" element={<Navigate to="/" replace />} />

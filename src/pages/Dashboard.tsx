@@ -1,5 +1,5 @@
-import { Link, useNavigate } from 'react-router-dom';
-import { Factory, ClipboardCheck, Percent, AlertTriangle, AlertOctagon, CheckCircle2, ListChecks, Trophy, Loader2, ArrowRight } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Factory, ClipboardCheck, Percent, AlertTriangle, AlertOctagon, CheckCircle2, ListChecks, Trophy, Loader2 } from 'lucide-react';
 import { useData, useStoredState } from '../hooks';
 import { ScopePicker, useScope } from '../components/Scope';
 import { ParetoCard } from '../components/Pareto';
@@ -49,7 +49,7 @@ export default function Dashboard({ kind = 'jour' }: { kind?: TourKind }) {
       </div>
 
       <section className="card p-4 mb-3">
-        <div className="flex items-center justify-between mb-2"><h2 className="font-bold">Indicateurs par machine</h2><Link to="/machines" className="text-sm font-semibold text-brand-600 flex items-center gap-1">Machines <ArrowRight size={14} /></Link></div>
+        <h2 className="font-bold mb-2">Indicateurs par machine</h2>
         <MachineIndicators s={s} machines={data.machines} filters={filters} zoneName={zoneName} query={query} />
       </section>
 

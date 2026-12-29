@@ -28,7 +28,7 @@ function MachineDetailView({ kind, setKind }: { kind: TourKind; setKind: (k: Tou
   if (data.loading) return <div className="flex justify-center py-20"><Loader2 className="animate-spin" /></div>;
   const m = data.machines.find((x) => x.id === id);
   const snap = data.allInspections.find((i) => i.machineId === id) ?? data.deviations.find((d) => d.machineId === id);
-  if (!m && !snap) return <Empty icon={null} title="Machine introuvable" action={<button className="btn-primary" onClick={() => nav('/machines')}>Retour</button>} />;
+  if (!m && !snap) return <Empty icon={null} title="Machine introuvable" action={<button className="btn-primary" onClick={() => nav('/tour')}>Retour</button>} />;
   const f = { ...filters, machineId: id };
   const s = computeStats(data, f, today());
   const all = computeStats(data, { ...filters, machineId: '' }, today());

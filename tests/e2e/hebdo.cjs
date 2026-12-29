@@ -10,6 +10,13 @@ const until = async (fn, ms = 12000) => { const t = Date.now(); while (Date.now(
 const ignorable = (t) => /Could not reach Cloud Firestore|ERR_INTERNET_DISCONNECTED|net::ERR_|WebChannelConnection|Failed to load resource|@firebase\/firestore/.test(t);
 const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${cond ? '✔' : '✘'} ${name}${extra ? ' — ' + extra : ''}`); };
 
+/** Machine : ouverte dans Paramètres > Zones et machines */
+const editMachine = async (p, name) => {
+  if (!/#\/parametres$/.test(p.url())) await p.goto(URL + '#/parametres'); await p.getByTestId('zone-row').first().waitFor();
+  const b = p.getByRole('button', { name: `Modifier ${name}`, exact: true });
+  for (const r of await p.getByTestId('zone-row').all()) { if (await b.count()) break; const t = r.getByRole('button').first(); if ((await t.getAttribute('aria-expanded')) === 'false') await t.click(); await p.waitForTimeout(80); }
+  await b.click();
+};
 (async () => {
   const browser = await chromium.launch(); const errors = [];
   const open = async (who) => {
@@ -28,8 +35,7 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   await a.getByTestId('setup-next').click(); await a.getByText('Coller une liste de machines').click();
   await a.locator('textarea').fill('EXT-01 ; Extrudeuse 1 ; Extrudeuse\nEXT-02 ; Extrudeuse 2 ; Extrudeuse\nTOR-01 ; Torsadeuse 1 ; Torsadeuse'); await a.getByRole('button', { name: 'Importer la liste' }).click();
   await a.getByTestId('setup-finish').click(); await a.waitForURL(/#\/tour/);
-  await a.goto(URL + '#/machines');
-  for (const [m, z] of [['Extrudeuse 1', 'Extrusion'], ['Extrudeuse 2', 'Extrusion'], ['Torsadeuse 1', 'Câblage']]) { await a.locator('.card', { hasText: m }).getByRole('button', { name: 'Modifier' }).click(); await a.getByTestId('machine-zone').selectOption({ label: z }); await a.getByTestId('machine-save').click(); await a.getByTestId('machine-save').waitFor({ state: 'detached' }); }
+  for (const [m, z] of [['Extrudeuse 1', 'Extrusion'], ['Extrudeuse 2', 'Extrusion'], ['Torsadeuse 1', 'Câblage']]) { await editMachine(a, m); await a.getByTestId('machine-zone').selectOption({ label: z }); await a.getByTestId('machine-save').click(); await a.getByTestId('machine-save').waitFor({ state: 'detached' }); }
   await a.goto(URL + '#/parametres'); await vis(a.getByTestId('account-new'));
   for (const [name, id, pw, z] of [['Agent Un', 'a.un', 'Agent2026a', 'Extrusion'], ['Agent Trois', 'a.trois', 'Agent2026c', 'Extrusion']]) {
     await a.getByTestId('account-new').click(); await a.getByTestId('account-name').fill(name); await a.getByTestId('account-id').fill(id); await a.getByTestId('account-pw').fill(pw);
@@ -48,7 +54,7 @@ const ok = (name, cond, extra = '') => { results.push(!!cond); console.log(`${co
   ok('Tour journalière : 1 écart', (await text(u, 'tour-devcount')) === '1');
 
   // --- Menu
-  ok('Menu du bas : cinq pages, sans Historique ni Export', (await u.locator('nav.fixed a, nav.fixed button').allTextContents()).join('|') === 'Accueil|Suivi|Gemba Walk|Constat|Machines' && await noOverflow(u));
+  ok('Menu du bas : quatre pages, sans Machines, Historique ni Export', (await u.locator('nav.fixed a, nav.fixed button').allTextContents()).join('|') === 'Accueil|Suivi|Gemba Walk|Constat' && await noOverflow(u));
   ok('Suivi journalier : quatre onglets', (await u.getByTestId('section-tabs').getByRole('link').allTextContents()).join('|') === 'Saisie|Indicateurs|Historique|Rapport'); await U.shot('h0-suivi');
 
   // --- Saisie hebdomadaire

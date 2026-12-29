@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ChevronDown, Pencil, Plus, Trash2, UserRound } from 'lucide-react';
 import type { Machine, Zone } from '../types';
-import { deleteZone, saveZone } from '../lib/repo';
+import { deleteMachine, deleteZone, historyCount, saveZone } from '../lib/repo';
 import { cx, norm } from '../lib/utils';
 import { Field, Modal, useConfirm, useToast } from './ui';
 import MachineForm from './MachineForm';
@@ -27,6 +27,12 @@ export default function ZonesAdmin({ zones, machines }: { zones: Zone[]; machine
   async function remove(z: Zone) {
     if (await confirm({ title: 'Supprimer la zone ?', danger: true, confirmLabel: 'Supprimer', message: <>Les machines de <b>{z.name}</b> passeront « sans zone ». L'historique est conservé.</> })) { await deleteZone(z.id); toast('Zone supprimée'); }
   }
+  async function removeMachine(m: Machine) {
+    const n = await historyCount(m.id);
+    if (await confirm({ title: 'Supprimer la machine ?', danger: true, confirmLabel: 'Supprimer', message: n
+      ? <><b>{m.name}</b> a <b>{n}</b> fiche(s) dans l'historique. L'historique est conservé, mais la machine ne sera plus dans les listes. <b>Conseil :</b> désactivez-la plutôt (crayon, décocher « Machine active »).</>
+      : <>Supprimer définitivement <b>{m.name}</b> ?</> })) { await deleteMachine(m.id); toast('Machine supprimée'); }
+  }
   const group = (id: string, name: string, list: Machine[], z?: Zone) => {
     const on = open === id, who = agents.filter((a) => a.zones.includes(id)).map((a) => a.name).join(', ');
     return (
@@ -46,6 +52,7 @@ export default function ZonesAdmin({ zones, machines }: { zones: Zone[]; machine
               <li key={m.id} className={cx('flex items-center gap-2 py-1', !m.active && 'opacity-50')} data-testid="zone-machine">
                 <span className="flex-1 min-w-0 text-sm break-words">{m.code && <span className="text-slate-500 mr-1.5">{m.code}</span>}<span className="font-semibold">{m.name}</span>{!m.active && ' · inactive'}</span>
                 <button className="btn-ghost !min-h-[40px] !px-2" onClick={() => setForm({ machine: m, zoneId: id })} aria-label={`Modifier ${m.name}`}><Pencil size={15} /></button>
+                <button className="btn-ghost !min-h-[40px] !px-2" onClick={() => removeMachine(m)} aria-label={`Supprimer ${m.name}`}><Trash2 size={15} className="text-red-600" /></button>
               </li>
             ))}
             {!list.length && <li className="py-2 text-sm text-slate-500">Aucune machine dans cette zone.</li>}
@@ -60,7 +67,7 @@ export default function ZonesAdmin({ zones, machines }: { zones: Zone[]; machine
   };
   return (
     <div data-testid="zones-admin">
-      <p className="text-sm text-slate-600 dark:text-slate-300 mb-3">Ouvrez une zone pour voir ses machines et en ajouter. L’agent qui a cette zone les voit aussitôt.</p>
+      <p className="text-sm text-slate-600 dark:text-slate-300 mb-3">Ouvrez une zone pour voir, ajouter, modifier ou supprimer ses machines. L’agent qui a cette zone les voit aussitôt.</p>
       <ul className="space-y-1.5 mb-3">
         {zones.map((z) => group(z.id, z.name, machines.filter((m) => m.zoneId === z.id), z))}
         {orphans.length > 0 && group(NONE, 'Sans zone', orphans)}
