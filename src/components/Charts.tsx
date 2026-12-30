@@ -9,7 +9,7 @@ export type DonutRow = Pick<CategoryStat, 'id' | 'name' | 'color' | 'count' | 'p
 export function CategoryDonut({ data, total, unit = 'écarts' }: { data: DonutRow[]; total: number; unit?: string }) {
   const shown = data.filter((d) => d.count > 0);
   return (
-    <div className="flex flex-col sm:flex-row items-center gap-4">
+    <div className="flex flex-wrap items-center justify-center gap-4">
       <div className="relative w-48 h-48 shrink-0">
         {total > 0 ? (
           <ResponsiveContainer width="100%" height="100%">
@@ -26,11 +26,11 @@ export function CategoryDonut({ data, total, unit = 'écarts' }: { data: DonutRo
           <span className="text-xs font-semibold text-slate-500">{unit}</span>
         </div>
       </div>
-      <ul className="w-full space-y-1.5" data-testid="category-legend">
+      <ul className="grow basis-60 min-w-0 space-y-1.5" data-testid="category-legend">
         {data.map((d) => (
           <li key={d.id} className="flex items-center gap-2 text-sm">
             <span className="w-3 h-3 rounded-sm shrink-0" style={{ background: d.color }} />
-            <span className="flex-1 truncate font-medium">{d.name}</span>
+            <span className="flex-1 min-w-0 break-words leading-tight font-medium">{d.name}</span>
             <span className="tabular-nums font-bold w-8 text-right">{d.count}</span>
             <span className="tabular-nums text-slate-500 w-16 text-right" data-testid={`pct-${d.name}`}>{fmtPct(d.pct)}</span>
           </li>
